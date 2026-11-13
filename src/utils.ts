@@ -3,6 +3,7 @@ import * as XLSX from 'xlsx';
 import {
   AppState,
   Attachment,
+  BRAZIL_STATES,
   DEFAULT_KANBAN_COLS,
   DeadlineEntry,
   STORAGE_KEY,
@@ -83,6 +84,62 @@ export function fmtDate(offsetDays = 0): string {
   const d = new Date();
   d.setDate(d.getDate() + offsetDays);
   return d.toISOString().split('T')[0];
+}
+
+export function fmtDateMonthsAgo(monthsAgo: number, day = 12): string {
+  const now = new Date();
+  const target = new Date(now.getFullYear(), now.getMonth() - monthsAgo, day);
+  const y = target.getFullYear();
+  const m = String(target.getMonth() + 1).padStart(2, '0');
+  const d = String(target.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function inferUFFromText(text?: string): string {
+  if (!text) return '';
+  const upper = text.toUpperCase();
+  const suffixMatch = upper.match(/(?:\/|-|\(|\s)(AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)(?:\)|$|\s|,)/);
+  if (suffixMatch) return suffixMatch[1];
+
+  const normalized = text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+
+  for (const st of BRAZIL_STATES) {
+    const stNorm = st.name
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+    if (normalized.includes(stNorm)) return st.uf;
+  }
+
+  const cityHints: Record<string, string> = {
+    curitiba: 'PR',
+    londrina: 'PR',
+    maringa: 'PR',
+    cascavel: 'PR',
+    'sao paulo': 'SP',
+    campinas: 'SP',
+    'ribeirao preto': 'SP',
+    'belo horizonte': 'MG',
+    uberlandia: 'MG',
+    'rio de janeiro': 'RJ',
+    'porto alegre': 'RS',
+    florianopolis: 'SC',
+    joinville: 'SC',
+    salvador: 'BA',
+    recife: 'PE',
+    fortaleza: 'CE',
+    brasilia: 'DF',
+    goiania: 'GO',
+    manaus: 'AM',
+    belem: 'PA',
+  };
+  for (const [city, uf] of Object.entries(cityHints)) {
+    if (normalized.includes(city)) return uf;
+  }
+  return '';
 }
 
 export function playDopamineSound(soundEnabled: boolean, type: 'xp' | 'win' = 'xp') {
@@ -369,6 +426,7 @@ export function buildDemoState(current: AppState): AppState {
         id: 301,
         numero: 'ARP 042/2026',
         orgao: 'Prefeitura de Londrina/PR',
+        uf: 'PR',
         objeto: 'Analisadores Hematológicos e Reagentes',
         adesao: 'COM',
         valorTotal: 480000,
@@ -378,15 +436,86 @@ export function buildDemoState(current: AppState): AppState {
       {
         id: 302,
         numero: 'ARP 019/2026',
-        orgao: 'Consórcio Intermunicipal de Saúde',
+        orgao: 'Consórcio Intermunicipal de Saúde - SP',
+        uf: 'SP',
         objeto: 'Impressoras Multifuncionais Corporativas',
         adesao: 'SEM',
         valorTotal: 215000,
         saldoCarona: 0,
         vigenca: fmtDate(120),
       },
+      {
+        id: 303,
+        numero: 'ARP 058/2026',
+        orgao: 'Secretaria Estadual de Saúde - MG',
+        uf: 'MG',
+        objeto: 'Outsourcing de Impressão Hospitalar A3/A4',
+        adesao: 'COM',
+        valorTotal: 340000,
+        saldoCarona: 680000,
+        vigenca: fmtDate(210),
+      },
+      {
+        id: 304,
+        numero: 'ARP 071/2026',
+        orgao: 'Hospital Universitário - BA',
+        uf: 'BA',
+        objeto: 'Suprimentos de Impressão Térmica e Etiquetas',
+        adesao: 'COM',
+        valorTotal: 165000,
+        saldoCarona: 330000,
+        vigenca: fmtDate(150),
+      },
     ],
     empenhos: [
+      {
+        id: 405,
+        numero: 'NE 2026/00118',
+        tipo: 'Empenho',
+        ataId: 301,
+        orgao: 'Prefeitura de Maringá/PR',
+        valor: 24800,
+        prazo: fmtDateMonthsAgo(4, 25),
+        dataVenda: fmtDateMonthsAgo(4, 8),
+        status: 'Pago',
+        attachments: [],
+      },
+      {
+        id: 404,
+        numero: 'NE 2026/00205',
+        tipo: 'Empenho',
+        ataId: 302,
+        orgao: 'Consórcio Intermunicipal de Saúde - SP',
+        valor: 36400,
+        prazo: fmtDateMonthsAgo(3, 22),
+        dataVenda: fmtDateMonthsAgo(3, 14),
+        status: 'Pago',
+        attachments: [],
+      },
+      {
+        id: 403,
+        numero: 'Dispensa 009/2026',
+        tipo: 'Dispensa',
+        ataId: '',
+        orgao: 'Secretaria Estadual de Saúde - MG',
+        valor: 49200,
+        prazo: fmtDateMonthsAgo(2, 20),
+        dataVenda: fmtDateMonthsAgo(2, 11),
+        status: 'Pago',
+        attachments: [],
+      },
+      {
+        id: 406,
+        numero: 'NE 2026/00330',
+        tipo: 'Empenho',
+        ataId: 304,
+        orgao: 'Hospital Universitário - BA',
+        valor: 58700,
+        prazo: fmtDateMonthsAgo(1, 27),
+        dataVenda: fmtDateMonthsAgo(1, 16),
+        status: 'Pago',
+        attachments: [],
+      },
       {
         id: 401,
         numero: 'NE 2026/00412',
@@ -395,6 +524,7 @@ export function buildDemoState(current: AppState): AppState {
         orgao: 'Prefeitura de Londrina/PR',
         valor: 42500,
         prazo: fmtDate(5),
+        dataVenda: fmtDateMonthsAgo(0, 6),
         status: 'Em Separação',
         attachments: [
           { name: 'NE_2026_00412.pdf', size: '185 KB', dataUrl: null },
@@ -405,9 +535,10 @@ export function buildDemoState(current: AppState): AppState {
         numero: 'Dispensa 014/2026',
         tipo: 'Dispensa',
         ataId: '',
-        orgao: 'Câmara Municipal',
-        valor: 18900,
+        orgao: 'Câmara Municipal - PR',
+        valor: 31900,
         prazo: fmtDate(2),
+        dataVenda: fmtDateMonthsAgo(0, 10),
         status: 'Faturado',
         attachments: [],
       },

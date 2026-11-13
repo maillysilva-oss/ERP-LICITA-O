@@ -16,6 +16,7 @@ async function startServer() {
 
   app.use(express.json({ limit: "2mb" }));
 
+  // ==================== GEMINI EDITAL PROXY ====================
   app.post("/api/edital-ai", async (req, res) => {
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey || apiKey === "MY_GEMINI_API_KEY") {
@@ -24,7 +25,9 @@ async function startServer() {
 
     const { question, contextText } = req.body ?? {};
     if (!question || !contextText) {
-      return res.status(400).json({ error: "Pergunta e contexto dos editais são obrigatórios." });
+      return res
+        .status(400)
+        .json({ error: "Pergunta e contexto dos editais são obrigatórios." });
     }
 
     try {
@@ -39,7 +42,9 @@ async function startServer() {
 
       const response = await ai.models.generateContent({
         model: "gemini-4-hydrogen",
-        contents: `Você é um especialista sênior em licitações públicas (Lei 14.133/2021). Responda de forma objetiva e estruturada com base nos editais abaixo:\n\n${String(contextText).slice(0, 28000)}\n\nPergunta do usuário: ${String(question)}`,
+        contents: `Você é um especialista sênior em licitações públicas (Lei 14.133/2021). Responda de forma objetiva e estruturada com base nos editais abaixo:\n\n${String(
+          contextText
+        ).slice(0, 28000)}\n\nPergunta do usuário: ${String(question)}`,
       });
 
       return res.json({
@@ -48,7 +53,9 @@ async function startServer() {
       });
     } catch (error) {
       console.error("Erro na consulta Gemini:", error);
-      return res.status(500).json({ error: "Falha ao consultar a inteligência artificial." });
+      return res
+        .status(500)
+        .json({ error: "Falha ao consultar a inteligência artificial." });
     }
   });
 

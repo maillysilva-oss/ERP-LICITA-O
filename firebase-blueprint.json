@@ -1,0 +1,567 @@
+{
+  "entities": {
+    "UserWorkspace": {
+      "title": "UserWorkspace",
+      "description": "Public workspace gamification metrics and preferences for an authenticated user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the workspace owner."
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Public display name shown in the workspace."
+        },
+        "xp": {
+          "type": "integer",
+          "description": "Accumulated gamification XP."
+        },
+        "coins": {
+          "type": "integer",
+          "description": "Accumulated PrintCoins balance."
+        },
+        "sound": {
+          "type": "boolean",
+          "description": "Whether UI reward sound effects are enabled."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of workspace creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last workspace update."
+        }
+      },
+      "required": ["uid", "displayName", "xp", "coins", "sound", "createdAt", "updatedAt"]
+    },
+    "UserPrivateProfile": {
+      "title": "UserPrivateProfile",
+      "description": "Isolated PII profile document containing email and full name.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "User full name."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254,
+          "description": "Verified user email address."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of profile creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last profile update."
+        }
+      },
+      "required": ["uid", "name", "email", "createdAt", "updatedAt"]
+    },
+    "Mission": {
+      "title": "Mission",
+      "description": "Operational bidding task with XP and PrintCoin rewards.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "description": "Numeric entity identifier."
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "description": "Mission description."
+        },
+        "xp": {
+          "type": "integer",
+          "description": "XP reward on completion."
+        },
+        "coins": {
+          "type": "integer",
+          "description": "PrintCoins reward on completion."
+        },
+        "done": {
+          "type": "boolean",
+          "description": "Completion state."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "title", "xp", "coins", "done", "createdAt", "updatedAt"]
+    },
+    "KanbanCol": {
+      "title": "KanbanCol",
+      "description": "Trello-style Kanban board column definition.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Column slug ID."
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "order": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "title", "order", "createdAt", "updatedAt"]
+    },
+    "KanbanCard": {
+      "title": "KanbanCard",
+      "description": "Trello-style bidding card with checklist, labels, comments, and attachments.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "desc": {
+          "type": "string",
+          "maxLength": 5000
+        },
+        "col": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "priority": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "labels": {
+          "type": "array",
+          "description": "Bounded list of up to 10 label IDs."
+        },
+        "checklist": {
+          "type": "array",
+          "description": "Bounded list of up to 50 checklist items."
+        },
+        "comments": {
+          "type": "array",
+          "description": "Bounded list of up to 50 comments."
+        },
+        "due": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "attachments": {
+          "type": "array",
+          "description": "Bounded list of up to 10 attachment metadata records."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "title", "desc", "col", "priority", "labels", "checklist", "comments", "due", "attachments", "createdAt", "updatedAt"]
+    },
+    "AgendaItem": {
+      "title": "AgendaItem",
+      "description": "Scheduled bidding dispute, legal deadline, or delivery event.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "time": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "title", "date", "time", "category", "notes", "createdAt", "updatedAt"]
+    },
+    "AtaARP": {
+      "title": "AtaARP",
+      "description": "Price Registration Record (Ata de Registro de Preços).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "numero": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "orgao": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "uf": {
+          "type": "string",
+          "maxLength": 2,
+          "description": "Two-letter Brazilian state code (UF)."
+        },
+        "objeto": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "adesao": {
+          "type": "string",
+          "enum": ["COM", "SEM"],
+          "maxLength": 10
+        },
+        "valorTotal": {
+          "type": "number"
+        },
+        "saldoCarona": {
+          "type": "number"
+        },
+        "vigenca": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "numero", "orgao", "uf", "objeto", "adesao", "valorTotal", "saldoCarona", "vigenca", "createdAt", "updatedAt"]
+    },
+    "EmpenhoItem": {
+      "title": "EmpenhoItem",
+      "description": "Purchase commitment (Nota de Empenho) or Dispensa workflow item.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "numero": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "tipo": {
+          "type": "string",
+          "enum": ["Empenho", "Dispensa"],
+          "maxLength": 20
+        },
+        "ataId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "orgao": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "valor": {
+          "type": "number"
+        },
+        "prazo": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "dataVenda": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Sale or order date (YYYY-MM-DD)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Recebido", "Em Separação", "Faturado", "Entregue", "Pago"],
+          "maxLength": 30
+        },
+        "attachments": {
+          "type": "array",
+          "description": "Bounded list of up to 10 attachments."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "numero", "tipo", "ataId", "orgao", "valor", "prazo", "dataVenda", "status", "attachments", "createdAt", "updatedAt"]
+    },
+    "ContratoItem": {
+      "title": "ContratoItem",
+      "description": "Recurring equipment rental or bailment contract.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tipo": {
+          "type": "string",
+          "enum": ["Comodato", "Aluguel"],
+          "maxLength": 20
+        },
+        "orgao": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "equipamento": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "franquia": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "valorMensal": {
+          "type": "number"
+        },
+        "vencimento": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "tipo", "orgao", "equipamento", "franquia", "valorMensal", "vencimento", "createdAt", "updatedAt"]
+    },
+    "AnexoItem": {
+      "title": "AnexoItem",
+      "description": "Compliance certificate or qualification document in the vault.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "nome": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "categoria": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "validade": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "link": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "nome", "categoria", "validade", "link", "createdAt", "updatedAt"]
+    },
+    "FolderFile": {
+      "title": "FolderFile",
+      "description": "Indexed edital text excerpt for AI Q&A.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "number"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "path": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "folder": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 20000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "name", "path", "folder", "text", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserWorkspace" },
+      "description": "Workspace root document with gamification metrics and sound preferences."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateProfile" },
+      "description": "Strictly isolated PII document ('profile') accessible only to the owning user."
+    },
+    "/users/{userId}/missions/{missionId}": {
+      "schema": { "$ref": "#/entities/Mission" },
+      "description": "User bidding missions."
+    },
+    "/users/{userId}/kanbanCols/{colId}": {
+      "schema": { "$ref": "#/entities/KanbanCol" },
+      "description": "Kanban columns owned by the user."
+    },
+    "/users/{userId}/kanban/{cardId}": {
+      "schema": { "$ref": "#/entities/KanbanCard" },
+      "description": "Kanban cards owned by the user."
+    },
+    "/users/{userId}/agenda/{agendaId}": {
+      "schema": { "$ref": "#/entities/AgendaItem" },
+      "description": "Agenda items owned by the user."
+    },
+    "/users/{userId}/atas/{ataId}": {
+      "schema": { "$ref": "#/entities/AtaARP" },
+      "description": "ARP records owned by the user."
+    },
+    "/users/{userId}/empenhos/{empenhoId}": {
+      "schema": { "$ref": "#/entities/EmpenhoItem" },
+      "description": "Empenhos and dispensas owned by the user."
+    },
+    "/users/{userId}/contratos/{contratoId}": {
+      "schema": { "$ref": "#/entities/ContratoItem" },
+      "description": "Comodato and aluguel contracts owned by the user."
+    },
+    "/users/{userId}/anexos/{anexoId}": {
+      "schema": { "$ref": "#/entities/AnexoItem" },
+      "description": "CND and compliance documents owned by the user."
+    },
+    "/users/{userId}/folderFiles/{fileId}": {
+      "schema": { "$ref": "#/entities/FolderFile" },
+      "description": "Indexed edital files for AI queries owned by the user."
+    }
+  }
+}

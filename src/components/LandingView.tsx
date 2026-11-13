@@ -1,69 +1,76 @@
-import { FormEvent, useState } from 'react';
-import { ArrowRight, Mail, Phone, User } from 'lucide-react';
-import { LeadInfo } from '../types';
+import { useState } from 'react';
+import { signInWithPopup, User } from 'firebase/auth';
+import { ArrowRight, CheckCircle2, ShieldCheck } from 'lucide-react';
+import { auth, googleProvider } from '../firebase';
 import { PrintPressLogo } from './PrintPressLogo';
 
 interface LandingViewProps {
-  existingLead: LeadInfo | null;
-  onSubmitLead: (lead: LeadInfo) => void;
+  currentUser: User | null;
+  authReady: boolean;
+  onAuthSuccess: (user: User, mode: 'login' | 'signup') => void;
+  onContinueSession: () => void;
 }
 
-function formatBrazilianPhone(raw: string): string {
-  const digits = raw.replace(/\D/g, '').slice(0, 11);
-  if (digits.length <= 2) return digits;
-  if (digits.length <= 6) return `(${digits.slice(0, 2)}) ${digits.slice(2)}`;
-  if (digits.length <= 10) {
-    return `(${digits.slice(0, 2)}) ${digits.slice(2, 6)}-${digits.slice(6)}`;
+function mapFirebaseAuthError(error: unknown): string {
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: string }).code)
+      : '';
+
+  if (code === 'auth/popup-closed-by-user') {
+    return 'A janela de login foi fechada antes de concluir a autenticação.';
   }
-  return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7)}`;
+  if (code === 'auth/popup-blocked') {
+    return 'O navegador bloqueou o pop-up do Google. Permita pop-ups para este site e tente novamente.';
+  }
+  if (code === 'auth/cancelled-popup-request') {
+    return 'Solicitação de login substituída por uma nova tentativa.';
+  }
+  if (code === 'auth/network-request-failed') {
+    return 'Falha de conexão com o Firebase. Verifique sua internet e tente novamente.';
+  }
+  if (code === 'auth/unauthorized-domain') {
+    return 'Domínio não autorizado no Firebase Auth. Verifique as configurações do projeto.';
+  }
+  return 'Não foi possível autenticar com o Firebase. Tente novamente.';
 }
 
 export function LandingView({
-  existingLead,
-  onSubmitLead,
+  currentUser,
+  authReady,
+  onAuthSuccess,
+  onContinueSession,
 }: LandingViewProps) {
-  const [name, setName] = useState(existingLead?.name || '');
-  const [email, setEmail] = useState(existingLead?.email || '');
-  const [phone, setPhone] = useState(existingLead?.phone || '');
-  const [errors, setErrors] = useState<{
-    name?: string;
-    email?: string;
-    phone?: string;
-  }>({});
+  const [mode, setMode] = useState<'login' | 'signup'>('login');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
 
-  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const nextErrors: { name?: string; email?: string; phone?: string } = {};
-
-    const cleanName = name.trim();
-    const cleanEmail = email.trim();
-    const phoneDigits = phone.replace(/\D/g, '');
-
-    if (cleanName.length < 2) {
-      nextErrors.name = 'Informe seu nome completo.';
-    }
-
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      nextErrors.email = 'Informe um e-mail válido.';
-    }
-
-    if (phoneDigits.length < 10) {
-      nextErrors.phone = 'Informe um telefone com DDD (mínimo 10 dígitos).';
-    }
-
-    if (Object.keys(nextErrors).length > 0) {
-      setErrors(nextErrors);
-      return;
-    }
-
-    setErrors({});
-    onSubmitLead({
-      name: cleanName,
-      email: cleanEmail,
-      phone: phone.trim(),
-      createdAt: new Date().toISOString(),
-    });
+  const switchMode = (nextMode: 'login' | 'signup') => {
+    setMode(nextMode);
+    setAuthError(null);
   };
+
+  const handleGoogleAuth = async () => {
+    if (isSubmitting) return;
+    setAuthError(null);
+    setIsSubmitting(true);
+
+    try {
+      const result = await signInWithPopup(auth, googleProvider);
+      if (result.user) {
+        onAuthSuccess(result.user, mode);
+      }
+    } catch (error) {
+      setAuthError(mapFirebaseAuthError(error));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const displayName =
+    currentUser?.displayName ||
+    currentUser?.email?.split('@')[0] ||
+    'Usuário';
 
   return (
     <div className="min-h-screen bg-[#09090b] text-zinc-100 flex flex-col">
@@ -81,7 +88,7 @@ export function LandingView({
         </span>
       </header>
 
-      {/* Main Centered Hero + Lead Form */}
+      {/* Main Centered Hero + Firebase Auth Panel */}
       <main className="flex-1 flex items-center justify-center px-4 sm:px-6 lg:px-12 py-12">
         <div className="max-w-5xl w-full grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
           {/* Left Column: Logo + Objective Value Proposition */}
@@ -135,128 +142,128 @@ export function LandingView({
             </div>
           </div>
 
-          {/* Right Column: Lead Capture Form */}
+          {/* Right Column: Firebase Login & Sign In Card */}
           <div className="lg:col-span-5">
             <div className="bg-[#121215] border border-zinc-800 rounded-xl p-6 sm:p-8">
-              <div className="mb-6">
+              {currentUser && (
+                <div className="mb-5 pb-4 border-b border-zinc-800 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-zinc-200 truncate">
+                      Sessão ativa: {displayName}
+                    </p>
+                    <p className="text-[11px] text-zinc-500 truncate">
+                      {currentUser.email}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onContinueSession}
+                    className="px-3 py-1.5 rounded-lg bg-orange-500/15 hover:bg-orange-500/25 border border-orange-500/35 text-xs font-semibold text-orange-300 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    Ir ao Painel
+                  </button>
+                </div>
+              )}
+
+              {/* Segmented Login / Sign In Switch */}
+              <div className="grid grid-cols-2 gap-1 p-1 bg-zinc-900 border border-zinc-800 rounded-lg mb-6">
+                <button
+                  type="button"
+                  data-slug="login"
+                  onClick={() => switchMode('login')}
+                  className={`py-2 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                    mode === 'login'
+                      ? 'bg-orange-500 text-zinc-950'
+                      : 'text-zinc-400 hover:text-zinc-100'
+                  }`}
+                >
+                  Login (Entrar)
+                </button>
+                <button
+                  type="button"
+                  data-slug="sign-in"
+                  onClick={() => switchMode('signup')}
+                  className={`py-2 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                    mode === 'signup'
+                      ? 'bg-orange-500 text-zinc-950'
+                      : 'text-zinc-400 hover:text-zinc-100'
+                  }`}
+                >
+                  Sign In (Cadastrar)
+                </button>
+              </div>
+
+              <div className="mb-5">
                 <h2 className="text-lg font-bold text-zinc-50">
-                  Acesse o sistema
+                  {mode === 'login'
+                    ? 'Acessar sua conta'
+                    : 'Criar conta no sistema'}
                 </h2>
                 <p className="text-xs text-zinc-400 mt-1">
-                  Informe seu nome, e-mail e telefone para entrar no painel operacional.
+                  {mode === 'login'
+                    ? 'Autentique-se via Google para abrir seu painel sincronizado na nuvem.'
+                    : 'Crie seu espaço de trabalho sincronizado no Cloud Firestore em um clique.'}
                 </p>
               </div>
 
-              <form onSubmit={handleSubmit} noValidate className="space-y-4">
-                <div>
-                  <label
-                    htmlFor="lead-name"
-                    className="block text-xs font-semibold text-zinc-300 mb-1.5"
-                  >
-                    Nome completo
-                  </label>
-                  <div className="relative">
-                    <User className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      id="lead-name"
-                      type="text"
-                      required
-                      value={name}
-                      onChange={(e) => {
-                        setName(e.target.value);
-                        if (errors.name) setErrors((p) => ({ ...p, name: undefined }));
-                      }}
-                      placeholder="Ex: Maria Silva"
-                      className={`w-full bg-zinc-900 border rounded-lg pl-9 pr-3 py-2.5 text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none transition-colors ${
-                        errors.name
-                          ? 'border-rose-500 focus:border-rose-400'
-                          : 'border-zinc-800 focus:border-orange-500'
-                      }`}
-                    />
-                  </div>
-                  {errors.name && (
-                    <p className="text-xs text-rose-400 mt-1">{errors.name}</p>
-                  )}
+              {authError && (
+                <div className="mb-4 px-3.5 py-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300">
+                  {authError}
                 </div>
+              )}
 
-                <div>
-                  <label
-                    htmlFor="lead-email"
-                    className="block text-xs font-semibold text-zinc-300 mb-1.5"
-                  >
-                    E-mail
-                  </label>
-                  <div className="relative">
-                    <Mail className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      id="lead-email"
-                      type="email"
-                      required
-                      value={email}
-                      onChange={(e) => {
-                        setEmail(e.target.value);
-                        if (errors.email) setErrors((p) => ({ ...p, email: undefined }));
-                      }}
-                      placeholder="nome@empresa.com.br"
-                      className={`w-full bg-zinc-900 border rounded-lg pl-9 pr-3 py-2.5 text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none transition-colors ${
-                        errors.email
-                          ? 'border-rose-500 focus:border-rose-400'
-                          : 'border-zinc-800 focus:border-orange-500'
-                      }`}
-                    />
-                  </div>
-                  {errors.email && (
-                    <p className="text-xs text-rose-400 mt-1">{errors.email}</p>
-                  )}
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="lead-phone"
-                    className="block text-xs font-semibold text-zinc-300 mb-1.5"
-                  >
-                    Telefone / WhatsApp
-                  </label>
-                  <div className="relative">
-                    <Phone className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      id="lead-phone"
-                      type="tel"
-                      required
-                      value={phone}
-                      onChange={(e) => {
-                        setPhone(formatBrazilianPhone(e.target.value));
-                        if (errors.phone) setErrors((p) => ({ ...p, phone: undefined }));
-                      }}
-                      placeholder="(41) 99999-9999"
-                      className={`w-full bg-zinc-900 border rounded-lg pl-9 pr-3 py-2.5 text-sm text-zinc-100 font-mono-num placeholder-zinc-500 focus:outline-none transition-colors ${
-                        errors.phone
-                          ? 'border-rose-500 focus:border-rose-400'
-                          : 'border-zinc-800 focus:border-orange-500'
-                      }`}
-                    />
-                  </div>
-                  {errors.phone && (
-                    <p className="text-xs text-rose-400 mt-1">{errors.phone}</p>
-                  )}
-                </div>
-
+              <div className="space-y-4">
                 <button
-                  type="submit"
-                  data-slug="entrar-painel"
-                  className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-lg bg-orange-500 hover:bg-orange-400 text-sm font-bold text-zinc-950 transition-colors cursor-pointer mt-2"
+                  type="button"
+                  disabled={!authReady || isSubmitting}
+                  onClick={handleGoogleAuth}
+                  data-slug={
+                    mode === 'login' ? 'entrar-login' : 'criar-conta-signin'
+                  }
+                  className="w-full inline-flex items-center justify-center gap-3 py-3 px-4 rounded-lg bg-orange-500 hover:bg-orange-400 disabled:opacity-60 text-sm font-bold text-zinc-950 transition-colors cursor-pointer"
                 >
-                  <span>Entrar no Painel</span>
-                  <ArrowRight className="w-4 h-4" />
+                  <span className="w-5 h-5 rounded-full bg-zinc-950/15 flex items-center justify-center shrink-0">
+                    <svg viewBox="0 0 24 24" className="w-3.5 h-3.5" aria-hidden="true">
+                      <path
+                        fill="currentColor"
+                        d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27c3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10c5.35 0 9.25-3.67 9.25-9.09c0-1.15-.15-1.81-.15-1.81Z"
+                      />
+                    </svg>
+                  </span>
+                  <span>
+                    {!authReady
+                      ? 'Verificando sessão...'
+                      : isSubmitting
+                      ? 'Autenticando com Google...'
+                      : mode === 'login'
+                      ? 'Entrar com Google'
+                      : 'Cadastrar com Google'}
+                  </span>
+                  <ArrowRight className="w-4 h-4 shrink-0" />
                 </button>
-              </form>
+
+                <div className="pt-4 border-t border-zinc-800/80 space-y-2.5 text-xs text-zinc-400">
+                  <div className="flex items-start gap-2">
+                    <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                    <span>
+                      Autenticação segura via Firebase Auth com isolamento privado por usuário.
+                    </span>
+                  </div>
+                  <div className="flex items-start gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-orange-400 shrink-0 mt-0.5" />
+                    <span>
+                      Seus pregões, atas, empenhos e certidões são salvos em tempo real no Firestore.
+                    </span>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
       </main>
 
       <footer className="border-t border-zinc-900 px-6 lg:px-12 py-4 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500">
-        <span>PrintPress Soluções — Licitações</span>
+        <span>PrintPress Soluções</span>
         <span>Gestão Operacional de Pregões, Atas e Contratos</span>
       </footer>
     </div>

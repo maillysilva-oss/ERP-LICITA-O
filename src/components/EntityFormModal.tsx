@@ -11,12 +11,13 @@ import {
 import {
   AppState,
   Attachment,
+  BRAZIL_STATES,
   CardComment,
   ChecklistItem,
   ModalType,
   TRELLO_LABELS,
 } from '../types';
-import { readFilesAsAttachments } from '../utils';
+import { fmtDate, inferUFFromText, readFilesAsAttachments } from '../utils';
 
 export interface KanbanFormExtras {
   labels: string[];
@@ -75,6 +76,8 @@ export function EntityFormModal({
   const [orgaoValue, setOrgaoValue] = useState<string>(
     existingEmpenho?.orgao || ''
   );
+  const [ataUf, setAtaUf] = useState<string>('');
+  const [ataUfManual, setAtaUfManual] = useState<boolean>(false);
 
   if (!modalType) return null;
 
@@ -617,9 +620,42 @@ export function EntityFormModal({
                   </select>
                 </div>
               </div>
-              <div>
-                <label className={labelCls}>Órgão Gerenciador</label>
-                <input name="orgao" required className={inputCls} />
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="sm:col-span-2">
+                  <label className={labelCls}>Órgão Gerenciador</label>
+                  <input
+                    name="orgao"
+                    required
+                    className={inputCls}
+                    placeholder="Ex: Prefeitura de Londrina/PR"
+                    onChange={(e) => {
+                      if (!ataUfManual) {
+                        const detected = inferUFFromText(e.target.value);
+                        if (detected) setAtaUf(detected);
+                      }
+                    }}
+                  />
+                </div>
+                <div>
+                  <label className={labelCls}>Estado (UF)</label>
+                  <select
+                    name="uf"
+                    required
+                    value={ataUf}
+                    onChange={(e) => {
+                      setAtaUf(e.target.value);
+                      setAtaUfManual(true);
+                    }}
+                    className={inputCls}
+                  >
+                    <option value="">Selecione...</option>
+                    {BRAZIL_STATES.map((st) => (
+                      <option key={st.uf} value={st.uf}>
+                        {st.uf} — {st.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
               <div>
                 <label className={labelCls}>Objeto</label>
@@ -723,7 +759,7 @@ export function EntityFormModal({
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className={labelCls}>Valor (R$)</label>
                   <input
@@ -732,6 +768,15 @@ export function EntityFormModal({
                     step="0.01"
                     required
                     defaultValue={existingEmpenho?.valor ?? ''}
+                    className={`${inputCls} font-mono-num`}
+                  />
+                </div>
+                <div>
+                  <label className={labelCls}>Data da Venda</label>
+                  <input
+                    name="dataVenda"
+                    type="date"
+                    defaultValue={existingEmpenho?.dataVenda || fmtDate(0)}
                     className={`${inputCls} font-mono-num`}
                   />
                 </div>

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { onAuthStateChanged, signOut, User } from 'firebase/auth';
 import confetti from 'canvas-confetti';
 import {
   CalendarDays,
@@ -8,6 +9,7 @@ import {
   Home,
   Kanban,
   LayoutDashboard,
+  LogOut,
   Menu,
   Printer,
   RotateCcw,
@@ -22,21 +24,41 @@ import {
   AppState,
   Attachment,
   EMPENHO_STEPS,
-  LeadInfo,
   LEVEL_TITLES,
   ModalType,
-  STORAGE_KEY,
   TabId,
 } from './types';
 import {
   buildDemoState,
   createDefaultState,
   extractFileText,
+  fmtDate,
   getAllDeadlines,
-  loadState,
+  inferUFFromText,
   playDopamineSound,
   readFilesAsAttachments,
 } from './utils';
+import { auth, formatFirestoreQuotaOrAuthError } from './firebase';
+import {
+  createSubDoc,
+  deleteSubDoc,
+  ensureUserWorkspace,
+  resetWorkspaceInFirestore,
+  sanitizeAgendaPayload,
+  sanitizeAnexoPayload,
+  sanitizeAtaPayload,
+  sanitizeContratoPayload,
+  sanitizeEmpenhoPayload,
+  sanitizeFolderFilePayload,
+  sanitizeKanbanCardPayload,
+  sanitizeKanbanColPayload,
+  sanitizeMissionPayload,
+  seedDemoWorkspaceInFirestore,
+  subscribeUserWorkspace,
+  updateSubDoc,
+  updateWorkspaceSound,
+  updateWorkspaceStats,
+} from './services/firestoreSync';
 import { PrintPressLogo } from './components/PrintPressLogo';
 import { DashboardView } from './components/DashboardView';
 import { KanbanView } from './components/KanbanView';
@@ -58,17 +80,6 @@ import {
 } from './routes';
 import { LandingView } from './components/LandingView';
 
-const LEAD_STORAGE_KEY = 'printpress_lead_v1';
-
-function loadSavedLead(): LeadInfo | null {
-  try {
-    const raw = localStorage.getItem(LEAD_STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as LeadInfo) : null;
-  } catch {
-    return null;
-  }
-}
-
 const NAV_ITEMS: Array<{
   id: TabId;
   label: string;
@@ -86,18 +97,15 @@ const NAV_ITEMS: Array<{
 ];
 
 export default function App() {
-  const [lead, setLead] = useState<LeadInfo | null>(() => loadSavedLead());
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
 
-  const initialRoute = useMemo(
-    () =>
-      parseLocationPath(
-        window.location.pathname,
-        loadSavedLead() ? 'dashboard' : 'home'
-      ),
-    []
-  );
+  const initialRoute = useMemo(() => {
+    const parsed = parseLocationPath(window.location.pathname, 'home');
+    return parsed;
+  }, []);
 
-  const [state, setState] = useState<AppState>(() => loadState());
+  const [state, setState] = useState<AppState>(() => createDefaultState());
   const [activeTab, setActiveTab] = useState<TabId>(initialRoute.tab);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -108,6 +116,7 @@ export default function App() {
   );
 
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const currentUidRef = useRef<string | null>(null);
 
   const syncUrl = (
     next: {
@@ -128,30 +137,119 @@ export default function App() {
     }
   };
 
+  const showToast = (msg: string) => {
+    setToastMsg(msg);
+  };
+
   useEffect(() => {
-    if (window.location.pathname === '/' || window.location.pathname === '') {
-      syncUrl(
-        {
-          tab: activeTab,
-          modalType,
-          editId,
-          detailCardId,
-        },
-        true
-      );
+    if (!toastMsg) return;
+    const timer = setTimeout(() => setToastMsg(null), 4200);
+    return () => clearTimeout(timer);
+  }, [toastMsg]);
+
+  const reportAsyncError = (error: unknown) => {
+    const quotaMsg = formatFirestoreQuotaOrAuthError(error);
+    if (quotaMsg) {
+      showToast(quotaMsg);
+      return;
     }
+    console.error(error);
+    showToast('Erro ao sincronizar dados com o Firestore.');
+  };
+
+  useEffect(() => {
+    let unsubWorkspace: (() => void) | null = null;
+
+    const unsubAuth = onAuthStateChanged(auth, async (user) => {
+      if (unsubWorkspace) {
+        unsubWorkspace();
+        unsubWorkspace = null;
+      }
+
+      setFirebaseUser(user);
+      currentUidRef.current = user?.uid ?? null;
+      setAuthReady(true);
+
+      if (!user) {
+        setState(createDefaultState());
+        setActiveTab('home');
+        setModalType('');
+        setEditId(null);
+        setDetailCardId(null);
+        syncUrl({ tab: 'home' }, true);
+        return;
+      }
+
+      const currentParsed = parseLocationPath(
+        window.location.pathname,
+        'dashboard'
+      );
+      if (
+        window.location.pathname === '/' ||
+        window.location.pathname === ''
+      ) {
+        setActiveTab('dashboard');
+        syncUrl({ tab: 'dashboard' }, true);
+      } else if (currentParsed.tab !== 'home') {
+        setActiveTab(currentParsed.tab);
+        setModalType(currentParsed.modalType);
+        setEditId(currentParsed.editId);
+        setDetailCardId(currentParsed.detailCardId);
+      }
+
+      try {
+        await ensureUserWorkspace(user);
+        if (currentUidRef.current !== user.uid) return;
+        unsubWorkspace = subscribeUserWorkspace(
+          user.uid,
+          (patch) => {
+            setState((prev) => ({
+              ...prev,
+              ...patch,
+              kanbanCols:
+                patch.kanbanCols && patch.kanbanCols.length > 0
+                  ? patch.kanbanCols
+                  : prev.kanbanCols,
+            }));
+          },
+          (err) => {
+            const quotaMsg = formatFirestoreQuotaOrAuthError(err);
+            if (quotaMsg) {
+              showToast(quotaMsg);
+            }
+          }
+        );
+      } catch (err) {
+        reportAsyncError(err);
+      }
+    });
+
     const handlePopState = () => {
+      const hasUser = Boolean(auth.currentUser);
       const parsed = parseLocationPath(
         window.location.pathname,
-        loadSavedLead() ? 'dashboard' : 'home'
+        hasUser ? 'dashboard' : 'home'
       );
+      if (!hasUser && parsed.tab !== 'home') {
+        setActiveTab('home');
+        setModalType('');
+        setEditId(null);
+        setDetailCardId(null);
+        syncUrl({ tab: 'home' }, true);
+        return;
+      }
       setActiveTab(parsed.tab);
       setModalType(parsed.modalType);
       setEditId(parsed.editId);
       setDetailCardId(parsed.detailCardId);
     };
+
     window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
+    return () => {
+      unsubAuth();
+      if (unsubWorkspace) unsubWorkspace();
+      window.removeEventListener('popstate', handlePopState);
+    };
   }, []);
 
   const navigateToTab = (tab: TabId) => {
@@ -190,33 +288,6 @@ export default function App() {
     syncUrl({ tab: activeTab });
   };
 
-  const showToast = (msg: string) => {
-    setToastMsg(msg);
-  };
-
-  useEffect(() => {
-    if (!toastMsg) return;
-    const timer = setTimeout(() => setToastMsg(null), 3600);
-    return () => clearTimeout(timer);
-  }, [toastMsg]);
-
-  useEffect(() => {
-    const toSave = {
-      ...state,
-      folderFiles: state.folderFiles.map((f) => ({
-        ...f,
-        text: f.text.slice(0, 15000),
-      })),
-    };
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
-    } catch {
-      showToast(
-        'Limite de armazenamento local atingido. Evite anexos muito pesados.'
-      );
-    }
-  }, [state]);
-
   const deadlines = useMemo(() => getAllDeadlines(state), [state]);
 
   const level = Math.floor(state.xp / 500) + 1;
@@ -231,11 +302,17 @@ export default function App() {
     bigWin = false,
     updater?: (prev: AppState) => AppState
   ) => {
+    const uid = firebaseUser?.uid;
+    let computedXp = state.xp + xpGain;
+    let computedCoins = state.coins + coinGain;
+
     setState((prev) => {
       const base = updater ? updater(prev) : prev;
       const oldLevel = Math.floor(base.xp / 500) + 1;
       const nextXp = base.xp + xpGain;
       const nextCoins = base.coins + coinGain;
+      computedXp = nextXp;
+      computedCoins = nextCoins;
       const newLevel = Math.floor(nextXp / 500) + 1;
 
       if (bigWin || newLevel > oldLevel) {
@@ -247,7 +324,9 @@ export default function App() {
 
       const levelBonus =
         newLevel > oldLevel ? ` · LEVEL UP! Nível ${newLevel}` : '';
-      showToast(`${message} (+${xpGain} XP | +${coinGain} PrintCoins)${levelBonus}`);
+      showToast(
+        `${message} (+${xpGain} XP | +${coinGain} PrintCoins)${levelBonus}`
+      );
 
       return {
         ...base,
@@ -255,35 +334,58 @@ export default function App() {
         coins: nextCoins,
       };
     });
+
+    if (uid) {
+      void updateWorkspaceStats(uid, computedXp, computedCoins).catch(
+        reportAsyncError
+      );
+    }
   };
 
   const handleToggleSound = () => {
-    setState((prev) => {
-      const nextSound = !prev.sound;
-      showToast(
-        nextSound ? 'Efeitos sonoros ativados.' : 'Efeitos sonoros silenciados.'
-      );
-      return { ...prev, sound: nextSound };
-    });
+    const uid = firebaseUser?.uid;
+    const nextSound = !state.sound;
+    setState((prev) => ({ ...prev, sound: nextSound }));
+    showToast(
+      nextSound ? 'Efeitos sonoros ativados.' : 'Efeitos sonoros silenciados.'
+    );
+    if (uid) {
+      void updateWorkspaceSound(uid, nextSound).catch(reportAsyncError);
+    }
   };
 
   const handleLoadDemo = () => {
+    const uid = firebaseUser?.uid;
+    const demoState = buildDemoState(state);
+    const nextXp = state.xp + 50;
+    const nextCoins = state.coins + 25;
+
     triggerReward(
       50,
       25,
-      'Dados de exemplo carregados com sucesso',
+      'Dados de exemplo carregados no Firestore',
       false,
-      (prev) => buildDemoState(prev)
+      () => demoState
     );
+
+    if (uid) {
+      void seedDemoWorkspaceInFirestore(uid, demoState, nextXp, nextCoins).catch(
+        reportAsyncError
+      );
+    }
   };
 
   const handleResetAll = () => {
-    localStorage.removeItem(STORAGE_KEY);
+    const uid = firebaseUser?.uid;
     setState(createDefaultState());
     showToast('Todos os dados foram zerados.');
+    if (uid) {
+      void resetWorkspaceInFirestore(uid).catch(reportAsyncError);
+    }
   };
 
   const handleToggleMission = (id: number) => {
+    const uid = firebaseUser?.uid;
     const target = state.missions.find((m) => m.id === id);
     if (!target) return;
     const becomingDone = !target.done;
@@ -308,21 +410,32 @@ export default function App() {
         ),
       }));
     }
+
+    if (uid) {
+      void updateSubDoc(uid, 'missions', String(id), {
+        done: becomingDone,
+      }).catch(reportAsyncError);
+    }
   };
 
   const handleRedeemReward = (name: string, cost: number) => {
+    const uid = firebaseUser?.uid;
     if (state.coins < cost) {
       showToast(
         `Você precisa de ${cost} PrintCoins para resgatar "${name}".`
       );
       return;
     }
+    const nextCoins = state.coins - cost;
     setState((prev) => {
       playDopamineSound(prev.sound, 'win');
       confetti({ particleCount: 70, spread: 60, origin: { y: 0.7 } });
-      return { ...prev, coins: prev.coins - cost };
+      return { ...prev, coins: nextCoins };
     });
     showToast(`Recompensa resgatada: ${name}. Aproveite!`);
+    if (uid) {
+      void updateWorkspaceStats(uid, state.xp, nextCoins).catch(reportAsyncError);
+    }
   };
 
   const handleDeleteItem = (
@@ -336,6 +449,7 @@ export default function App() {
       | 'anexos',
     id: number
   ) => {
+    const uid = firebaseUser?.uid;
     setState((prev) => ({
       ...prev,
       [collection]: (prev[collection] as Array<{ id: number }>).filter(
@@ -343,34 +457,48 @@ export default function App() {
       ),
     }));
     showToast('Item removido.');
+    if (uid) {
+      void deleteSubDoc(uid, collection, String(id)).catch(reportAsyncError);
+    }
   };
 
   // ==================== KANBAN ACTIONS ====================
   const handleQuickAddCard = (colId: string, title: string) => {
+    const uid = firebaseUser?.uid;
     const newId = Date.now();
+    const newCard = {
+      id: newId,
+      title,
+      desc: '',
+      col: colId,
+      priority: 'Média',
+      labels: [] as string[],
+      checklist: [],
+      comments: [],
+      due: '',
+      attachments: [],
+    };
     triggerReward(25, 10, `Cartão criado: ${title}`, false, (prev) => ({
       ...prev,
-      kanban: [
-        ...prev.kanban,
-        {
-          id: newId,
-          title,
-          desc: '',
-          col: colId,
-          priority: 'Média',
-          labels: [],
-          checklist: [],
-          comments: [],
-          due: '',
-          attachments: [],
-        },
-      ],
+      kanban: [...prev.kanban, newCard],
     }));
     setDetailCardId(newId);
     syncUrl({ tab: 'kanban', detailCardId: newId });
+
+    if (uid) {
+      void createSubDoc(
+        uid,
+        'kanban',
+        String(newId),
+        sanitizeKanbanCardPayload(newCard, uid)
+      ).catch(reportAsyncError);
+    }
   };
 
   const handleDeleteKanbanCol = (colId: string) => {
+    const uid = firebaseUser?.uid;
+    const affectedCards = state.kanban.filter((card) => card.col === colId);
+
     setState((prev) => ({
       ...prev,
       kanbanCols: prev.kanbanCols.filter((c) => c.id !== colId),
@@ -379,9 +507,19 @@ export default function App() {
       ),
     }));
     showToast('Lista removida (cartões movidos para a primeira coluna).');
+
+    if (uid) {
+      void deleteSubDoc(uid, 'kanbanCols', colId).catch(reportAsyncError);
+      affectedCards.forEach((card) => {
+        void updateSubDoc(uid, 'kanban', String(card.id), {
+          col: 'backlog',
+        }).catch(reportAsyncError);
+      });
+    }
   };
 
   const handleMoveKanbanCard = (cardId: number, targetCol: string) => {
+    const uid = firebaseUser?.uid;
     const card = state.kanban.find((c) => c.id === cardId);
     if (!card || card.col === targetCol) return;
     const wasDone = card.col === 'done';
@@ -414,6 +552,12 @@ export default function App() {
         })
       );
     }
+
+    if (uid) {
+      void updateSubDoc(uid, 'kanban', String(cardId), {
+        col: targetCol,
+      }).catch(reportAsyncError);
+    }
   };
 
   const handleAdvanceKanbanCard = (cardId: number) => {
@@ -426,17 +570,30 @@ export default function App() {
   };
 
   const handleToggleCardLabel = (cardId: number, labelId: string) => {
+    const uid = firebaseUser?.uid;
+    const target = state.kanban.find((c) => c.id === cardId);
+    if (!target) return;
+    const current = target.labels || [];
+    const next = current.includes(labelId)
+      ? current.filter((l) => l !== labelId)
+      : [...current, labelId].slice(0, 10);
+
     setState((prev) => ({
       ...prev,
-      kanban: prev.kanban.map((c) => {
-        if (c.id !== cardId) return c;
-        const current = c.labels || [];
-        const next = current.includes(labelId)
-          ? current.filter((l) => l !== labelId)
-          : [...current, labelId];
-        return { ...c, labels: next };
-      }),
+      kanban: prev.kanban.map((c) =>
+        c.id === cardId ? { ...c, labels: next } : c
+      ),
     }));
+
+    if (uid) {
+      const sanitized = sanitizeKanbanCardPayload(
+        { ...target, labels: next },
+        uid
+      );
+      void updateSubDoc(uid, 'kanban', String(cardId), {
+        labels: sanitized.labels,
+      }).catch(reportAsyncError);
+    }
   };
 
   const handleUpdateCardField = (
@@ -444,175 +601,253 @@ export default function App() {
     field: 'title' | 'desc' | 'due' | 'priority',
     value: string
   ) => {
+    const uid = firebaseUser?.uid;
+    const target = state.kanban.find((c) => c.id === cardId);
+    if (!target) return;
+
+    const updatedCard = { ...target, [field]: value };
     setState((prev) => ({
       ...prev,
-      kanban: prev.kanban.map((c) =>
-        c.id === cardId ? { ...c, [field]: value } : c
-      ),
+      kanban: prev.kanban.map((c) => (c.id === cardId ? updatedCard : c)),
     }));
+
+    if (uid) {
+      const sanitized = sanitizeKanbanCardPayload(updatedCard, uid);
+      void updateSubDoc(uid, 'kanban', String(cardId), {
+        [field]: sanitized[field],
+      }).catch(reportAsyncError);
+    }
   };
 
   const handleAddChecklistItem = (cardId: number, text: string) => {
+    const uid = firebaseUser?.uid;
+    const target = state.kanban.find((c) => c.id === cardId);
+    if (!target) return;
+    const nextChecklist = [
+      ...(target.checklist || []),
+      { id: Date.now(), text, done: false },
+    ];
+    const updatedCard = { ...target, checklist: nextChecklist };
+
     setState((prev) => ({
       ...prev,
-      kanban: prev.kanban.map((c) =>
-        c.id === cardId
-          ? {
-              ...c,
-              checklist: [
-                ...(c.checklist || []),
-                { id: Date.now(), text, done: false },
-              ],
-            }
-          : c
-      ),
+      kanban: prev.kanban.map((c) => (c.id === cardId ? updatedCard : c)),
     }));
+
+    if (uid) {
+      const sanitized = sanitizeKanbanCardPayload(updatedCard, uid);
+      void updateSubDoc(uid, 'kanban', String(cardId), {
+        checklist: sanitized.checklist,
+      }).catch(reportAsyncError);
+    }
   };
 
   const handleLoadDefaultChecklist = (cardId: number) => {
+    const uid = firebaseUser?.uid;
+    const target = state.kanban.find((c) => c.id === cardId);
+    if (!target) return;
     const base = Date.now();
+    const defaultChecklist = [
+      {
+        id: base + 1,
+        text: 'Ler Termo de Referência completo',
+        done: false,
+      },
+      {
+        id: base + 2,
+        text: 'Solicitar 3 cotações de fornecedores',
+        done: false,
+      },
+      {
+        id: base + 3,
+        text: 'Cadastrar proposta inicial no portal',
+        done: false,
+      },
+    ];
+    const updatedCard = { ...target, checklist: defaultChecklist };
+
     setState((prev) => ({
       ...prev,
-      kanban: prev.kanban.map((c) =>
-        c.id === cardId
-          ? {
-              ...c,
-              checklist: [
-                {
-                  id: base + 1,
-                  text: 'Ler Termo de Referência completo',
-                  done: false,
-                },
-                {
-                  id: base + 2,
-                  text: 'Solicitar 3 cotações de fornecedores',
-                  done: false,
-                },
-                {
-                  id: base + 3,
-                  text: 'Cadastrar proposta inicial no portal',
-                  done: false,
-                },
-              ],
-            }
-          : c
-      ),
+      kanban: prev.kanban.map((c) => (c.id === cardId ? updatedCard : c)),
     }));
     showToast('Checklist padrão de pregão aplicado.');
+
+    if (uid) {
+      const sanitized = sanitizeKanbanCardPayload(updatedCard, uid);
+      void updateSubDoc(uid, 'kanban', String(cardId), {
+        checklist: sanitized.checklist,
+      }).catch(reportAsyncError);
+    }
   };
 
   const handleToggleChecklistItem = (cardId: number, itemId: number) => {
+    const uid = firebaseUser?.uid;
     const card = state.kanban.find((c) => c.id === cardId);
     const item = card?.checklist?.find((i) => i.id === itemId);
-    if (!item) return;
+    if (!card || !item) return;
     const becomingDone = !item.done;
+    const nextChecklist = (card.checklist || []).map((i) =>
+      i.id === itemId ? { ...i, done: becomingDone } : i
+    );
 
     if (becomingDone) {
       triggerReward(15, 5, `Item concluído: ${item.text}`, false, (prev) => ({
         ...prev,
         kanban: prev.kanban.map((c) =>
-          c.id === cardId
-            ? {
-                ...c,
-                checklist: (c.checklist || []).map((i) =>
-                  i.id === itemId ? { ...i, done: true } : i
-                ),
-              }
-            : c
+          c.id === cardId ? { ...c, checklist: nextChecklist } : c
         ),
       }));
     } else {
       setState((prev) => ({
         ...prev,
         kanban: prev.kanban.map((c) =>
-          c.id === cardId
-            ? {
-                ...c,
-                checklist: (c.checklist || []).map((i) =>
-                  i.id === itemId ? { ...i, done: false } : i
-                ),
-              }
-            : c
+          c.id === cardId ? { ...c, checklist: nextChecklist } : c
         ),
       }));
+    }
+
+    if (uid) {
+      const sanitized = sanitizeKanbanCardPayload(
+        { ...card, checklist: nextChecklist },
+        uid
+      );
+      void updateSubDoc(uid, 'kanban', String(cardId), {
+        checklist: sanitized.checklist,
+      }).catch(reportAsyncError);
     }
   };
 
   const handleDeleteChecklistItem = (cardId: number, itemId: number) => {
+    const uid = firebaseUser?.uid;
+    const card = state.kanban.find((c) => c.id === cardId);
+    if (!card) return;
+    const nextChecklist = (card.checklist || []).filter((i) => i.id !== itemId);
+
     setState((prev) => ({
       ...prev,
       kanban: prev.kanban.map((c) =>
-        c.id === cardId
-          ? {
-              ...c,
-              checklist: (c.checklist || []).filter((i) => i.id !== itemId),
-            }
-          : c
+        c.id === cardId ? { ...c, checklist: nextChecklist } : c
       ),
     }));
+
+    if (uid) {
+      const sanitized = sanitizeKanbanCardPayload(
+        { ...card, checklist: nextChecklist },
+        uid
+      );
+      void updateSubDoc(uid, 'kanban', String(cardId), {
+        checklist: sanitized.checklist,
+      }).catch(reportAsyncError);
+    }
   };
 
   const handleAddCardComment = (cardId: number, text: string) => {
+    const uid = firebaseUser?.uid;
+    const card = state.kanban.find((c) => c.id === cardId);
+    if (!card) return;
     const now = new Date().toLocaleTimeString('pt-BR', {
       hour: '2-digit',
       minute: '2-digit',
     });
+    const nextComments = [
+      { id: Date.now(), text, date: `Hoje, ${now}` },
+      ...(card.comments || []),
+    ];
+
     setState((prev) => ({
       ...prev,
       kanban: prev.kanban.map((c) =>
-        c.id === cardId
-          ? {
-              ...c,
-              comments: [
-                { id: Date.now(), text, date: `Hoje, ${now}` },
-                ...(c.comments || []),
-              ],
-            }
-          : c
+        c.id === cardId ? { ...c, comments: nextComments } : c
       ),
     }));
+
+    if (uid) {
+      const sanitized = sanitizeKanbanCardPayload(
+        { ...card, comments: nextComments },
+        uid
+      );
+      void updateSubDoc(uid, 'kanban', String(cardId), {
+        comments: sanitized.comments,
+      }).catch(reportAsyncError);
+    }
   };
 
   const handleDeleteCardComment = (cardId: number, commentId: number) => {
+    const uid = firebaseUser?.uid;
+    const card = state.kanban.find((c) => c.id === cardId);
+    if (!card) return;
+    const nextComments = (card.comments || []).filter(
+      (cm) => cm.id !== commentId
+    );
+
     setState((prev) => ({
       ...prev,
       kanban: prev.kanban.map((c) =>
-        c.id === cardId
-          ? {
-              ...c,
-              comments: (c.comments || []).filter((cm) => cm.id !== commentId),
-            }
-          : c
+        c.id === cardId ? { ...c, comments: nextComments } : c
       ),
     }));
+
+    if (uid) {
+      const sanitized = sanitizeKanbanCardPayload(
+        { ...card, comments: nextComments },
+        uid
+      );
+      void updateSubDoc(uid, 'kanban', String(cardId), {
+        comments: sanitized.comments,
+      }).catch(reportAsyncError);
+    }
   };
 
   const handleAttachToCard = async (cardId: number, files: FileList | null) => {
+    const uid = firebaseUser?.uid;
+    const card = state.kanban.find((c) => c.id === cardId);
     const added = await readFilesAsAttachments(files);
-    if (!added.length) return;
+    if (!added.length || !card) return;
+    const nextAttachments = [...(card.attachments || []), ...added];
+
     setState((prev) => ({
       ...prev,
       kanban: prev.kanban.map((c) =>
-        c.id === cardId
-          ? { ...c, attachments: [...(c.attachments || []), ...added] }
-          : c
+        c.id === cardId ? { ...c, attachments: nextAttachments } : c
       ),
     }));
     showToast(`${added.length} anexo(s) adicionado(s) ao cartão.`);
+
+    if (uid) {
+      const sanitized = sanitizeKanbanCardPayload(
+        { ...card, attachments: nextAttachments },
+        uid
+      );
+      void updateSubDoc(uid, 'kanban', String(cardId), {
+        attachments: sanitized.attachments,
+      }).catch(reportAsyncError);
+    }
   };
 
   const handleDeleteCardAttachment = (cardId: number, attIdx: number) => {
+    const uid = firebaseUser?.uid;
+    const card = state.kanban.find((c) => c.id === cardId);
+    if (!card) return;
+    const nextAttachments = (card.attachments || []).filter(
+      (_, i) => i !== attIdx
+    );
+
     setState((prev) => ({
       ...prev,
       kanban: prev.kanban.map((c) =>
-        c.id === cardId
-          ? {
-              ...c,
-              attachments: (c.attachments || []).filter((_, i) => i !== attIdx),
-            }
-          : c
+        c.id === cardId ? { ...c, attachments: nextAttachments } : c
       ),
     }));
+
+    if (uid) {
+      const sanitized = sanitizeKanbanCardPayload(
+        { ...card, attachments: nextAttachments },
+        uid
+      );
+      void updateSubDoc(uid, 'kanban', String(cardId), {
+        attachments: sanitized.attachments,
+      }).catch(reportAsyncError);
+    }
   };
 
   const handleDownloadAttachment = (
@@ -630,13 +865,14 @@ export default function App() {
       a.click();
     } else {
       showToast(
-        `Anexo registrado: ${att.name} (arquivo maior que 2,5MB salvo apenas como referência).`
+        `Anexo registrado: ${att.name} (salvo como referência na nuvem).`
       );
     }
   };
 
   // ==================== EMPENHO STEP ====================
   const handleAdvanceEmpenho = (id: number) => {
+    const uid = firebaseUser?.uid;
     const item = state.empenhos.find((e) => e.id === id);
     if (!item) return;
     const idx = EMPENHO_STEPS.indexOf(item.status);
@@ -669,29 +905,37 @@ export default function App() {
           })
         );
       }
+
+      if (uid) {
+        void updateSubDoc(uid, 'empenhos', String(id), {
+          status: nextStatus,
+        }).catch(reportAsyncError);
+      }
     }
   };
 
   // ==================== FOLDER UPLOAD ====================
   const handleFolderUpload = async (fileList: FileList | null) => {
+    const uid = firebaseUser?.uid;
     const files = Array.from(fileList || []);
     if (!files.length) return;
     showToast(`Indexando ${files.length} arquivo(s)...`);
 
+    const baseId = Math.floor(Date.now() * 100);
     const parsedFiles = await Promise.all(
-      files.map(async (file) => {
+      files.map(async (file, idx) => {
         const relPath =
           (file as File & { webkitRelativePath?: string }).webkitRelativePath ||
           file.name;
         const text = await extractFileText(file);
         return {
-          id: Date.now() + Math.random(),
+          id: baseId + idx + 1,
           name: file.name,
           path: relPath,
           folder: relPath.includes('/')
             ? relPath.split('/').slice(0, -1).join('/')
             : 'Raiz',
-          text,
+          text: text.slice(0, 15000),
         };
       })
     );
@@ -707,6 +951,18 @@ export default function App() {
         folderFiles: [...prev.folderFiles, ...parsedFiles],
       })
     );
+
+    if (uid) {
+      parsedFiles.forEach((f) => {
+        const payload = sanitizeFolderFilePayload(f, uid);
+        void createSubDoc(
+          uid,
+          'folderFiles',
+          String(payload.id),
+          payload
+        ).catch(reportAsyncError);
+      });
+    }
   };
 
   // ==================== MODAL SUBMIT ====================
@@ -717,63 +973,96 @@ export default function App() {
     currentEditId: number | null,
     kanbanExtras?: KanbanFormExtras
   ) => {
+    const uid = firebaseUser?.uid;
     setModalType('');
     setEditId(null);
     syncUrl({ tab: activeTab });
 
     if (type === 'kanban-col') {
+      const newCol = { id: 'col_' + Date.now(), title: data.title };
+      const nextOrder = state.kanbanCols.length;
       setState((prev) => ({
         ...prev,
-        kanbanCols: [
-          ...prev.kanbanCols,
-          { id: 'col_' + Date.now(), title: data.title },
-        ],
+        kanbanCols: [...prev.kanbanCols, newCol],
       }));
       showToast(`Lista "${data.title}" criada no Trello.`);
+      if (uid) {
+        const payload = sanitizeKanbanColPayload(newCol, nextOrder, uid);
+        void createSubDoc(uid, 'kanbanCols', payload.id, payload).catch(
+          reportAsyncError
+        );
+      }
       return;
     }
 
     if (type === 'missao') {
-      triggerReward(40, 20, 'Missão adicionada ao escritório', false, (prev) => ({
-        ...prev,
-        missions: [
-          ...prev.missions,
-          {
-            id: Date.now(),
-            title: data.title,
-            xp: Number(data.xp || 50),
-            coins: Number(data.coins || 20),
-            done: false,
-          },
-        ],
-      }));
+      const newMission = {
+        id: Date.now(),
+        title: data.title,
+        xp: Number(data.xp || 50),
+        coins: Number(data.coins || 20),
+        done: false,
+      };
+      triggerReward(
+        40,
+        20,
+        'Missão adicionada ao escritório',
+        false,
+        (prev) => ({
+          ...prev,
+          missions: [...prev.missions, newMission],
+        })
+      );
+      if (uid) {
+        const payload = sanitizeMissionPayload(newMission, uid);
+        void createSubDoc(uid, 'missions', String(payload.id), payload).catch(
+          reportAsyncError
+        );
+      }
       return;
     }
 
     if (type === 'kanban') {
       if (currentEditId) {
+        const existingCard = state.kanban.find((k) => k.id === currentEditId);
+        if (!existingCard) return;
+        const updatedCard = {
+          ...existingCard,
+          title: data.title,
+          desc: data.desc || '',
+          col: data.col,
+          priority: data.priority,
+          due: data.due || '',
+          labels: kanbanExtras ? kanbanExtras.labels : existingCard.labels,
+          checklist: kanbanExtras
+            ? kanbanExtras.checklist
+            : existingCard.checklist,
+          comments: kanbanExtras
+            ? kanbanExtras.comments
+            : existingCard.comments,
+          attachments,
+        };
         setState((prev) => ({
           ...prev,
           kanban: prev.kanban.map((k) =>
-            k.id === currentEditId
-              ? {
-                  ...k,
-                  title: data.title,
-                  desc: data.desc || '',
-                  col: data.col,
-                  priority: data.priority,
-                  due: data.due || '',
-                  labels: kanbanExtras ? kanbanExtras.labels : k.labels,
-                  checklist: kanbanExtras
-                    ? kanbanExtras.checklist
-                    : k.checklist,
-                  comments: kanbanExtras ? kanbanExtras.comments : k.comments,
-                  attachments,
-                }
-              : k
+            k.id === currentEditId ? updatedCard : k
           ),
         }));
         showToast('Cartão atualizado com sucesso.');
+        if (uid) {
+          const payload = sanitizeKanbanCardPayload(updatedCard, uid);
+          void updateSubDoc(uid, 'kanban', String(currentEditId), {
+            title: payload.title,
+            desc: payload.desc,
+            col: payload.col,
+            priority: payload.priority,
+            due: payload.due,
+            labels: payload.labels,
+            checklist: payload.checklist,
+            comments: payload.comments,
+            attachments: payload.attachments,
+          }).catch(reportAsyncError);
+        }
         return;
       }
 
@@ -784,170 +1073,232 @@ export default function App() {
           ? ['urgente']
           : [];
 
+      const newCard = {
+        id: Date.now(),
+        title: data.title,
+        desc: data.desc || '',
+        col: data.col || 'backlog',
+        priority: data.priority || 'Média',
+        labels: nextLabels,
+        checklist: kanbanExtras ? kanbanExtras.checklist : [],
+        comments: kanbanExtras ? kanbanExtras.comments : [],
+        due: data.due || '',
+        attachments,
+      };
+
       triggerReward(40, 20, 'Cartão adicionado ao Trello', false, (prev) => ({
         ...prev,
-        kanban: [
-          ...prev.kanban,
-          {
-            id: Date.now(),
-            title: data.title,
-            desc: data.desc || '',
-            col: data.col || 'backlog',
-            priority: data.priority || 'Média',
-            labels: nextLabels,
-            checklist: kanbanExtras ? kanbanExtras.checklist : [],
-            comments: kanbanExtras ? kanbanExtras.comments : [],
-            due: data.due || '',
-            attachments,
-          },
-        ],
+        kanban: [...prev.kanban, newCard],
       }));
+      if (uid) {
+        const payload = sanitizeKanbanCardPayload(newCard, uid);
+        void createSubDoc(uid, 'kanban', String(payload.id), payload).catch(
+          reportAsyncError
+        );
+      }
       return;
     }
 
     if (type === 'agenda') {
+      const newAgenda = {
+        id: Date.now(),
+        title: data.title,
+        date: data.date,
+        time: data.time || '09:00',
+        category: data.category || 'Disputa',
+        notes: '',
+      };
       triggerReward(40, 20, 'Compromisso agendado', false, (prev) => ({
         ...prev,
-        agenda: [
-          ...prev.agenda,
-          {
-            id: Date.now(),
-            title: data.title,
-            date: data.date,
-            time: data.time || '09:00',
-            category: data.category || 'Disputa',
-          },
-        ],
+        agenda: [...prev.agenda, newAgenda],
       }));
+      if (uid) {
+        const payload = sanitizeAgendaPayload(newAgenda, uid);
+        void createSubDoc(uid, 'agenda', String(payload.id), payload).catch(
+          reportAsyncError
+        );
+      }
       return;
     }
 
     if (type === 'ata') {
       const valorTotal = Number(data.valorTotal || 0);
       const adesao = (data.adesao === 'SEM' ? 'SEM' : 'COM') as 'COM' | 'SEM';
+      const uf = (data.uf || inferUFFromText(data.orgao) || '').toUpperCase();
+      const newAta = {
+        id: Date.now(),
+        numero: data.numero,
+        orgao: data.orgao,
+        uf,
+        objeto: data.objeto || '',
+        adesao,
+        valorTotal,
+        saldoCarona: adesao === 'COM' ? valorTotal * 2 : 0,
+        vigenca: data.vigenca || '',
+      };
       triggerReward(40, 20, 'Ata cadastrada com sucesso', false, (prev) => ({
         ...prev,
-        atas: [
-          ...prev.atas,
-          {
-            id: Date.now(),
-            numero: data.numero,
-            orgao: data.orgao,
-            objeto: data.objeto,
-            adesao,
-            valorTotal,
-            saldoCarona: adesao === 'COM' ? valorTotal * 2 : 0,
-            vigenca: data.vigenca || '',
-          },
-        ],
+        atas: [...prev.atas, newAta],
       }));
+      if (uid) {
+        const payload = sanitizeAtaPayload(newAta, uid);
+        void createSubDoc(uid, 'atas', String(payload.id), payload).catch(
+          reportAsyncError
+        );
+      }
       return;
     }
 
     if (type === 'empenho') {
       const valor = Number(data.valor || 0);
       if (currentEditId) {
+        const existingEmpenho = state.empenhos.find(
+          (e) => e.id === currentEditId
+        );
+        if (!existingEmpenho) return;
+        const updatedEmpenho = {
+          ...existingEmpenho,
+          ataId: data.ataId || '',
+          tipo: (data.tipo === 'Dispensa' ? 'Dispensa' : 'Empenho') as
+            | 'Empenho'
+            | 'Dispensa',
+          numero: data.numero,
+          orgao: data.orgao,
+          valor,
+          prazo: data.prazo || '',
+          dataVenda: data.dataVenda || existingEmpenho.dataVenda || fmtDate(0),
+          attachments,
+        };
         setState((prev) => ({
           ...prev,
           empenhos: prev.empenhos.map((e) =>
-            e.id === currentEditId
-              ? {
-                  ...e,
-                  ataId: data.ataId || '',
-                  tipo: (data.tipo === 'Dispensa' ? 'Dispensa' : 'Empenho') as
-                    | 'Empenho'
-                    | 'Dispensa',
-                  numero: data.numero,
-                  orgao: data.orgao,
-                  valor,
-                  prazo: data.prazo || '',
-                  attachments,
-                }
-              : e
+            e.id === currentEditId ? updatedEmpenho : e
           ),
         }));
         showToast('Empenho/Dispensa atualizado.');
+        if (uid) {
+          const payload = sanitizeEmpenhoPayload(updatedEmpenho, uid);
+          void updateSubDoc(uid, 'empenhos', String(currentEditId), {
+            numero: payload.numero,
+            tipo: payload.tipo,
+            ataId: payload.ataId,
+            orgao: payload.orgao,
+            valor: payload.valor,
+            prazo: payload.prazo,
+            dataVenda: payload.dataVenda,
+            attachments: payload.attachments,
+          }).catch(reportAsyncError);
+        }
         return;
       }
 
+      const newEmpenho = {
+        id: Date.now(),
+        ataId: data.ataId || '',
+        tipo: (data.tipo === 'Dispensa' ? 'Dispensa' : 'Empenho') as
+          | 'Empenho'
+          | 'Dispensa',
+        numero: data.numero,
+        orgao: data.orgao,
+        valor,
+        prazo: data.prazo || '',
+        dataVenda: data.dataVenda || fmtDate(0),
+        status: 'Recebido',
+        attachments,
+      };
       triggerReward(40, 20, 'Processo salvo na esteira', false, (prev) => ({
         ...prev,
-        empenhos: [
-          ...prev.empenhos,
-          {
-            id: Date.now(),
-            ataId: data.ataId || '',
-            tipo: (data.tipo === 'Dispensa' ? 'Dispensa' : 'Empenho') as
-              | 'Empenho'
-              | 'Dispensa',
-            numero: data.numero,
-            orgao: data.orgao,
-            valor,
-            prazo: data.prazo || '',
-            status: 'Recebido',
-            attachments,
-          },
-        ],
+        empenhos: [...prev.empenhos, newEmpenho],
       }));
+      if (uid) {
+        const payload = sanitizeEmpenhoPayload(newEmpenho, uid);
+        void createSubDoc(uid, 'empenhos', String(payload.id), payload).catch(
+          reportAsyncError
+        );
+      }
       return;
     }
 
     if (type === 'contrato') {
+      const newContrato = {
+        id: Date.now(),
+        tipo: (data.tipo === 'Aluguel' ? 'Aluguel' : 'Comodato') as
+          | 'Comodato'
+          | 'Aluguel',
+        orgao: data.orgao,
+        equipamento: data.equipamento,
+        franquia: data.franquia || '',
+        valorMensal: Number(data.valorMensal || 0),
+        vencimento: data.vencimento || '',
+      };
       triggerReward(40, 20, 'Contrato cadastrado', false, (prev) => ({
         ...prev,
-        contratos: [
-          ...prev.contratos,
-          {
-            id: Date.now(),
-            tipo: (data.tipo === 'Aluguel' ? 'Aluguel' : 'Comodato') as
-              | 'Comodato'
-              | 'Aluguel',
-            orgao: data.orgao,
-            equipamento: data.equipamento,
-            franquia: data.franquia || '',
-            valorMensal: Number(data.valorMensal || 0),
-            vencimento: data.vencimento || '',
-          },
-        ],
+        contratos: [...prev.contratos, newContrato],
       }));
+      if (uid) {
+        const payload = sanitizeContratoPayload(newContrato, uid);
+        void createSubDoc(uid, 'contratos', String(payload.id), payload).catch(
+          reportAsyncError
+        );
+      }
       return;
     }
 
     if (type === 'anexo') {
+      const newAnexo = {
+        id: Date.now(),
+        nome: data.nome,
+        categoria: data.categoria,
+        validade: data.validade || '',
+        link: data.link || '',
+      };
       triggerReward(40, 20, 'Documento salvo no cofre', false, (prev) => ({
         ...prev,
-        anexos: [
-          ...prev.anexos,
-          {
-            id: Date.now(),
-            nome: data.nome,
-            categoria: data.categoria,
-            validade: data.validade || '',
-            link: data.link || '',
-          },
-        ],
+        anexos: [...prev.anexos, newAnexo],
       }));
+      if (uid) {
+        const payload = sanitizeAnexoPayload(newAnexo, uid);
+        void createSubDoc(uid, 'anexos', String(payload.id), payload).catch(
+          reportAsyncError
+        );
+      }
     }
   };
 
-  const handleLeadSubmit = (newLead: LeadInfo) => {
-    try {
-      localStorage.setItem(LEAD_STORAGE_KEY, JSON.stringify(newLead));
-    } catch {
-      // ignore storage failure
-    }
-    setLead(newLead);
+  const handleAuthSuccess = (user: User, mode: 'login' | 'signup') => {
     navigateToTab('dashboard');
-    const firstName = newLead.name.split(' ')[0] || newLead.name;
-    showToast(`Bem-vindo(a), ${firstName}. Acesso liberado ao painel!`);
+    const rawName =
+      user.displayName || user.email?.split('@')[0] || 'Usuário';
+    const firstName = rawName.split(' ')[0] || rawName;
+    showToast(
+      mode === 'signup'
+        ? `Conta vinculada ao Firebase! Bem-vindo(a), ${firstName}.`
+        : `Bem-vindo(a) de volta, ${firstName}.`
+    );
   };
 
-  if (activeTab === 'home') {
+  const handleLogout = async () => {
+    try {
+      await signOut(auth);
+      setState(createDefaultState());
+      navigateToTab('home');
+      showToast('Sessão encerrada com sucesso.');
+    } catch {
+      showToast('Não foi possível encerrar a sessão.');
+    }
+  };
+
+  if (activeTab === 'home' || !firebaseUser) {
     return (
       <>
-        <LandingView existingLead={lead} onSubmitLead={handleLeadSubmit} />
+        <LandingView
+          currentUser={firebaseUser}
+          authReady={authReady}
+          onAuthSuccess={handleAuthSuccess}
+          onContinueSession={() => navigateToTab('dashboard')}
+        />
         {toastMsg && (
-          <div className="fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl bg-zinc-900 border border-orange-500/40 text-zinc-100 text-xs sm:text-sm font-semibold shadow-2xl">
+          <div className="fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl bg-zinc-900 border border-orange-500/40 text-zinc-100 text-xs sm:text-sm font-semibold shadow-2xl max-w-md">
             {toastMsg}
           </div>
         )}
@@ -955,6 +1306,10 @@ export default function App() {
     );
   }
 
+  const userDisplayName =
+    firebaseUser.displayName ||
+    firebaseUser.email?.split('@')[0] ||
+    'Usuário';
   const activeNav =
     NAV_ITEMS.find((n) => n.id === activeTab) || NAV_ITEMS[1];
   const detailCard = detailCardId
@@ -1020,25 +1375,48 @@ export default function App() {
         })}
       </nav>
 
-      {/* Gamification Progress Footer inside Sidebar */}
-      <div className="p-4 border-t border-zinc-800/80 bg-[#0d0d10]">
-        <div className="flex items-center justify-between text-xs mb-1.5">
-          <span className="font-bold text-zinc-100">Nível {level}</span>
-          <span className="inline-flex items-center gap-1 font-mono-num font-bold text-amber-300">
-            <Coins className="w-3.5 h-3.5 text-amber-400" />
-            {state.coins}
-          </span>
+      {/* Gamification & User Session Footer inside Sidebar */}
+      <div className="p-4 border-t border-zinc-800/80 bg-[#0d0d10] space-y-3">
+        <div>
+          <div className="flex items-center justify-between text-xs mb-1.5">
+            <span className="font-bold text-zinc-100">Nível {level}</span>
+            <span className="inline-flex items-center gap-1 font-mono-num font-bold text-amber-300">
+              <Coins className="w-3.5 h-3.5 text-amber-400" />
+              {state.coins}
+            </span>
+          </div>
+          <p className="text-[11px] text-zinc-400 mb-2 truncate">{levelTitle}</p>
+          <div className="w-full h-1.5 bg-zinc-800 rounded-full overflow-hidden">
+            <div
+              className="h-full xp-shimmer rounded-full transition-all duration-500"
+              style={{ width: `${(currentXP / 500) * 100}%` }}
+            />
+          </div>
+          <div className="flex items-center justify-between text-[11px] text-zinc-500 mt-1.5 font-mono-num">
+            <span>{currentXP} / 500 XP</span>
+            <span>PrintCoins</span>
+          </div>
         </div>
-        <p className="text-[11px] text-zinc-400 mb-2 truncate">{levelTitle}</p>
-        <div className="w-full h-1.5 bg-zinc-800 rounded-full overflow-hidden">
-          <div
-            className="h-full xp-shimmer rounded-full transition-all duration-500"
-            style={{ width: `${(currentXP / 500) * 100}%` }}
-          />
-        </div>
-        <div className="flex items-center justify-between text-[11px] text-zinc-500 mt-1.5 font-mono-num">
-          <span>{currentXP} / 500 XP</span>
-          <span>PrintCoins</span>
+
+        <div className="pt-3 border-t border-zinc-800/80 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-zinc-200 truncate">
+              {userDisplayName}
+            </p>
+            <p className="text-[11px] text-zinc-500 truncate">
+              {firebaseUser.email}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleLogout}
+            data-slug="sair"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-[11px] font-semibold text-zinc-300 hover:text-rose-300 transition-colors shrink-0 cursor-pointer"
+            title="Sair da conta"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>Sair</span>
+          </button>
         </div>
       </div>
     </div>
@@ -1196,12 +1574,18 @@ export default function App() {
             <PastasIAView
               state={state}
               onUploadFiles={handleFolderUpload}
-              onRemoveFolderFile={(id) =>
+              onRemoveFolderFile={(id) => {
                 setState((prev) => ({
                   ...prev,
                   folderFiles: prev.folderFiles.filter((f) => f.id !== id),
-                }))
-              }
+                }));
+                const uid = firebaseUser?.uid;
+                if (uid) {
+                  void deleteSubDoc(uid, 'folderFiles', String(id)).catch(
+                    reportAsyncError
+                  );
+                }
+              }}
             />
           )}
 
@@ -1256,7 +1640,7 @@ export default function App() {
 
       {/* Toast Notification */}
       {toastMsg && (
-        <div className="fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl bg-zinc-900 border border-orange-500/40 text-zinc-100 text-xs sm:text-sm font-semibold shadow-2xl">
+        <div className="fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl bg-zinc-900 border border-orange-500/40 text-zinc-100 text-xs sm:text-sm font-semibold shadow-2xl max-w-md">
           {toastMsg}
         </div>
       )}

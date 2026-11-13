@@ -95,13 +95,15 @@ export function EmpenhosView({
                     </div>
 
                     <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        onClick={() => onOpenModal('empenho', e.id)}
-                        className="p-1.5 text-zinc-500 hover:text-orange-300 transition-colors cursor-pointer"
-                        title="Editar empenho e anexos"
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                      </button>
+                      {!isPaid && (
+                        <button
+                          onClick={() => onOpenModal('empenho', e.id)}
+                          className="p-1.5 text-zinc-500 hover:text-orange-300 transition-colors cursor-pointer"
+                          title="Editar empenho e anexos"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                       <button
                         onClick={() => onDeleteEmpenho(e.id)}
                         className="p-1.5 text-zinc-500 hover:text-rose-400 transition-colors cursor-pointer"

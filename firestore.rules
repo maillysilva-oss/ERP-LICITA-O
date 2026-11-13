@@ -1,0 +1,454 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global Safety Net (Default-Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ==================== PRIMITIVES ====================
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function parentWorkspaceExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId)) &&
+        get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid;
+    }
+
+    // ==================== VALIDATION BLUEPRINTS ====================
+    function isValidUserWorkspace(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'xp', 'coins', 'sound', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'xp', 'coins', 'sound', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid == userId
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.xp is int && data.xp >= 0 && data.xp <= 100000000
+        && data.coins is int && data.coins >= 0 && data.coins <= 100000000
+        && data.sound is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'name', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'name', 'email', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid == userId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMission(data, userId) {
+      return data.keys().hasAll(['id', 'ownerId', 'title', 'xp', 'coins', 'done', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'title', 'xp', 'coins', 'done', 'createdAt', 'updatedAt'])
+        && data.id is int && data.id > 0
+        && data.ownerId is string && data.ownerId.size() <= 128 && data.ownerId == userId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 300
+        && data.xp is int && data.xp >= 0 && data.xp <= 100000
+        && data.coins is int && data.coins >= 0 && data.coins <= 100000
+        && data.done is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidKanbanCol(data, userId) {
+      return data.keys().hasAll(['id', 'ownerId', 'title', 'order', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'title', 'order', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.ownerId is string && data.ownerId.size() <= 128 && data.ownerId == userId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.order is int && data.order >= 0 && data.order <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAttachmentList(list) {
+      return list is list && list.size() <= 10
+        && (list.size() == 0 || (
+          list[0] is map
+          && list[0].name is string && list[0].name.size() <= 255
+          && list[0].size is string && list[0].size.size() <= 40
+        ));
+    }
+
+    function isValidKanbanCard(data, userId) {
+      return data.keys().hasAll(['id', 'ownerId', 'title', 'desc', 'col', 'priority', 'labels', 'checklist', 'comments', 'due', 'attachments', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'title', 'desc', 'col', 'priority', 'labels', 'checklist', 'comments', 'due', 'attachments', 'createdAt', 'updatedAt'])
+        && data.id is int && data.id > 0
+        && data.ownerId is string && data.ownerId.size() <= 128 && data.ownerId == userId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 240
+        && data.desc is string && data.desc.size() <= 5000
+        && data.col is string && data.col.size() >= 1 && data.col.size() <= 64
+        && data.priority is string && data.priority.size() <= 40
+        && data.labels is list && data.labels.size() <= 10
+        && (data.labels.size() == 0 || (data.labels[0] is string && data.labels[0].size() <= 40))
+        && data.checklist is list && data.checklist.size() <= 50
+        && (data.checklist.size() == 0 || (
+          data.checklist[0] is map
+          && data.checklist[0].text is string && data.checklist[0].text.size() <= 500
+          && data.checklist[0].done is bool
+        ))
+        && data.comments is list && data.comments.size() <= 50
+        && (data.comments.size() == 0 || (
+          data.comments[0] is map
+          && data.comments[0].text is string && data.comments[0].text.size() <= 1000
+          && data.comments[0].date is string && data.comments[0].date.size() <= 60
+        ))
+        && data.due is string && data.due.size() <= 32
+        && isValidAttachmentList(data.attachments)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAgendaItem(data, userId) {
+      return data.keys().hasAll(['id', 'ownerId', 'title', 'date', 'time', 'category', 'notes', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'title', 'date', 'time', 'category', 'notes', 'createdAt', 'updatedAt'])
+        && data.id is int && data.id > 0
+        && data.ownerId is string && data.ownerId.size() <= 128 && data.ownerId == userId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 240
+        && data.date is string && data.date.size() <= 32
+        && data.time is string && data.time.size() <= 16
+        && data.category is string && data.category.size() <= 60
+        && data.notes is string && data.notes.size() <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAtaARP(data, userId) {
+      return data.keys().hasAll(['id', 'ownerId', 'numero', 'orgao', 'uf', 'objeto', 'adesao', 'valorTotal', 'saldoCarona', 'vigenca', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'numero', 'orgao', 'uf', 'objeto', 'adesao', 'valorTotal', 'saldoCarona', 'vigenca', 'createdAt', 'updatedAt'])
+        && data.id is int && data.id > 0
+        && data.ownerId is string && data.ownerId.size() <= 128 && data.ownerId == userId
+        && data.numero is string && data.numero.size() >= 1 && data.numero.size() <= 100
+        && data.orgao is string && data.orgao.size() >= 1 && data.orgao.size() <= 200
+        && data.uf is string && data.uf.size() <= 2
+        && data.objeto is string && data.objeto.size() <= 500
+        && data.adesao is string && data.adesao in ['COM', 'SEM']
+        && (data.valorTotal is int || data.valorTotal is float) && data.valorTotal >= 0
+        && (data.saldoCarona is int || data.saldoCarona is float) && data.saldoCarona >= 0
+        && data.vigenca is string && data.vigenca.size() <= 32
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEmpenhoItem(data, userId) {
+      return data.keys().hasAll(['id', 'ownerId', 'numero', 'tipo', 'ataId', 'orgao', 'valor', 'prazo', 'dataVenda', 'status', 'attachments', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'numero', 'tipo', 'ataId', 'orgao', 'valor', 'prazo', 'dataVenda', 'status', 'attachments', 'createdAt', 'updatedAt'])
+        && data.id is int && data.id > 0
+        && data.ownerId is string && data.ownerId.size() <= 128 && data.ownerId == userId
+        && data.numero is string && data.numero.size() >= 1 && data.numero.size() <= 100
+        && data.tipo is string && data.tipo in ['Empenho', 'Dispensa']
+        && data.ataId is string && data.ataId.size() <= 64
+        && data.orgao is string && data.orgao.size() >= 1 && data.orgao.size() <= 200
+        && (data.valor is int || data.valor is float) && data.valor >= 0
+        && data.prazo is string && data.prazo.size() <= 32
+        && data.dataVenda is string && data.dataVenda.size() <= 32
+        && data.status is string && data.status in ['Recebido', 'Em Separação', 'Faturado', 'Entregue', 'Pago']
+        && isValidAttachmentList(data.attachments)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidContratoItem(data, userId) {
+      return data.keys().hasAll(['id', 'ownerId', 'tipo', 'orgao', 'equipamento', 'franquia', 'valorMensal', 'vencimento', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'tipo', 'orgao', 'equipamento', 'franquia', 'valorMensal', 'vencimento', 'createdAt', 'updatedAt'])
+        && data.id is int && data.id > 0
+        && data.ownerId is string && data.ownerId.size() <= 128 && data.ownerId == userId
+        && data.tipo is string && data.tipo in ['Comodato', 'Aluguel']
+        && data.orgao is string && data.orgao.size() >= 1 && data.orgao.size() <= 200
+        && data.equipamento is string && data.equipamento.size() >= 1 && data.equipamento.size() <= 240
+        && data.franquia is string && data.franquia.size() <= 120
+        && (data.valorMensal is int || data.valorMensal is float) && data.valorMensal >= 0
+        && data.vencimento is string && data.vencimento.size() <= 32
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAnexoItem(data, userId) {
+      return data.keys().hasAll(['id', 'ownerId', 'nome', 'categoria', 'validade', 'link', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'nome', 'categoria', 'validade', 'link', 'createdAt', 'updatedAt'])
+        && data.id is int && data.id > 0
+        && data.ownerId is string && data.ownerId.size() <= 128 && data.ownerId == userId
+        && data.nome is string && data.nome.size() >= 1 && data.nome.size() <= 200
+        && data.categoria is string && data.categoria.size() <= 100
+        && data.validade is string && data.validade.size() <= 32
+        && data.link is string && data.link.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFolderFile(data, userId) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'path', 'folder', 'text', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'name', 'path', 'folder', 'text', 'createdAt', 'updatedAt'])
+        && data.id is int && data.id > 0
+        && data.ownerId is string && data.ownerId.size() <= 128 && data.ownerId == userId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 240
+        && data.path is string && data.path.size() <= 500
+        && data.folder is string && data.folder.size() <= 240
+        && data.text is string && data.text.size() <= 20000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ==================== COLLECTION MATCH BLOCKS ====================
+
+    // Root Workspace Document
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserWorkspace(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserWorkspace(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['xp', 'coins', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['sound', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['xp', 'coins', 'sound', 'displayName', 'updatedAt'])
+        );
+      allow delete: if false;
+
+      // Isolated PII Private Profile
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && docId == 'profile' && isOwner(userId);
+        allow list: if false;
+        allow create: if isValidId(userId)
+          && isValidId(docId)
+          && docId == 'profile'
+          && isOwner(userId)
+          && isValidPrivateProfile(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentWorkspaceExists(userId);
+        allow update: if isValidId(userId)
+          && isValidId(docId)
+          && docId == 'profile'
+          && isOwner(userId)
+          && isValidPrivateProfile(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && parentWorkspaceExists(userId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'updatedAt']);
+        allow delete: if false;
+      }
+
+      // Missions
+      match /missions/{missionId} {
+        allow get: if isValidId(userId) && isValidId(missionId) && isOwner(userId) && existing().ownerId == request.auth.uid && parentWorkspaceExists(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(missionId) && isOwner(userId)
+          && isValidMission(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentWorkspaceExists(userId);
+        allow update: if isValidId(userId) && isValidId(missionId) && isOwner(userId)
+          && isValidMission(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && parentWorkspaceExists(userId)
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['done', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['title', 'xp', 'coins', 'done', 'updatedAt'])
+          );
+        allow delete: if isValidId(userId) && isValidId(missionId) && isOwner(userId) && existing().ownerId == request.auth.uid && parentWorkspaceExists(userId);
+      }
+
+      // Kanban Columns
+      match /kanbanCols/{colId} {
+        allow get: if isValidId(userId) && isValidId(colId) && isOwner(userId) && existing().ownerId == request.auth.uid && parentWorkspaceExists(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(colId) && isOwner(userId)
+          && isValidKanbanCol(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentWorkspaceExists(userId);
+        allow update: if isValidId(userId) && isValidId(colId) && isOwner(userId)
+          && isValidKanbanCol(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && parentWorkspaceExists(userId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'order', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(colId) && isOwner(userId) && existing().ownerId == request.auth.uid && parentWorkspaceExists(userId);
+      }
+
+      // Kanban Cards
+      match /kanban/{cardId} {
+        allow get: if isValidId(userId) && isValidId(cardId) && isOwner(userId) && existing().ownerId == request.auth.uid && parentWorkspaceExists(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(cardId) && isOwner(userId)
+          && isValidKanbanCard(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentWorkspaceExists(userId);
+        allow update: if isValidId(userId) && isValidId(cardId) && isOwner(userId)
+          && isValidKanbanCard(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && parentWorkspaceExists(userId)
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['col', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['labels', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['checklist', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['comments', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['attachments', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['title', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['desc', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['due', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['priority', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['title', 'desc', 'col', 'priority', 'labels', 'checklist', 'comments', 'due', 'attachments', 'updatedAt'])
+          );
+        allow delete: if isValidId(userId) && isValidId(cardId) && isOwner(userId) && existing().ownerId == request.auth.uid && parentWorkspaceExists(userId);
+      }
+
+      // Agenda Items
+      match /agenda/{agendaId} {
+        allow get: if isValidId(userId) && isValidId(agendaId) && isOwner(userId) && existing().ownerId == request.auth.uid && parentWorkspaceExists(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(agendaId) && isOwner(userId)
+          && isValidAgendaItem(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentWorkspaceExists(userId);
+        allow update: if isValidId(userId) && isValidId(agendaId) && isOwner(userId)
+          && isValidAgendaItem(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && parentWorkspaceExists(userId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'date', 'time', 'category', 'notes', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(agendaId) && isOwner(userId) && existing().ownerId == request.auth.uid && parentWorkspaceExists(userId);
+      }
+
+      // Atas ARP
+      match /atas/{ataId} {
+        allow get: if isValidId(userId) && isValidId(ataId) && isOwner(userId) && existing().ownerId == request.auth.uid && parentWorkspaceExists(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(ataId) && isOwner(userId)
+          && isValidAtaARP(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentWorkspaceExists(userId);
+        allow update: if isValidId(userId) && isValidId(ataId) && isOwner(userId)
+          && isValidAtaARP(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && parentWorkspaceExists(userId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['numero', 'orgao', 'uf', 'objeto', 'adesao', 'valorTotal', 'saldoCarona', 'vigenca', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(ataId) && isOwner(userId) && existing().ownerId == request.auth.uid && parentWorkspaceExists(userId);
+      }
+
+      // Empenhos & Dispensas (with Terminal State Locking when status == 'Pago')
+      match /empenhos/{empenhoId} {
+        allow get: if isValidId(userId) && isValidId(empenhoId) && isOwner(userId) && existing().ownerId == request.auth.uid && parentWorkspaceExists(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(empenhoId) && isOwner(userId)
+          && isValidEmpenhoItem(incoming(), userId)
+          && incoming().status in ['Recebido', 'Em Separação', 'Faturado', 'Entregue']
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentWorkspaceExists(userId);
+        allow update: if isValidId(userId) && isValidId(empenhoId) && isOwner(userId)
+          && isValidEmpenhoItem(incoming(), userId)
+          && existing().status != 'Pago'
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && parentWorkspaceExists(userId)
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['numero', 'tipo', 'ataId', 'orgao', 'valor', 'prazo', 'dataVenda', 'attachments', 'updatedAt'])
+          );
+        allow delete: if isValidId(userId) && isValidId(empenhoId) && isOwner(userId) && existing().ownerId == request.auth.uid && parentWorkspaceExists(userId);
+      }
+
+      // Contratos (Comodato & Aluguel)
+      match /contratos/{contratoId} {
+        allow get: if isValidId(userId) && isValidId(contratoId) && isOwner(userId) && existing().ownerId == request.auth.uid && parentWorkspaceExists(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(contratoId) && isOwner(userId)
+          && isValidContratoItem(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentWorkspaceExists(userId);
+        allow update: if isValidId(userId) && isValidId(contratoId) && isOwner(userId)
+          && isValidContratoItem(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && parentWorkspaceExists(userId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['tipo', 'orgao', 'equipamento', 'franquia', 'valorMensal', 'vencimento', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(contratoId) && isOwner(userId) && existing().ownerId == request.auth.uid && parentWorkspaceExists(userId);
+      }
+
+      // Anexos / Cofre de CNDs
+      match /anexos/{anexoId} {
+        allow get: if isValidId(userId) && isValidId(anexoId) && isOwner(userId) && existing().ownerId == request.auth.uid && parentWorkspaceExists(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(anexoId) && isOwner(userId)
+          && isValidAnexoItem(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentWorkspaceExists(userId);
+        allow update: if isValidId(userId) && isValidId(anexoId) && isOwner(userId)
+          && isValidAnexoItem(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && parentWorkspaceExists(userId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['nome', 'categoria', 'validade', 'link', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(anexoId) && isOwner(userId) && existing().ownerId == request.auth.uid && parentWorkspaceExists(userId);
+      }
+
+      // Pastas de Editais & IA (Indexed Folder Files)
+      match /folderFiles/{fileId} {
+        allow get: if isValidId(userId) && isValidId(fileId) && isOwner(userId) && existing().ownerId == request.auth.uid && parentWorkspaceExists(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(fileId) && isOwner(userId)
+          && isValidFolderFile(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentWorkspaceExists(userId);
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(fileId) && isOwner(userId) && existing().ownerId == request.auth.uid && parentWorkspaceExists(userId);
+      }
+    }
+  }
+}

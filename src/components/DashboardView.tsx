@@ -11,11 +11,13 @@ import {
 } from 'lucide-react';
 import { AppState, DeadlineEntry } from '../types';
 import { formatBRL } from '../utils';
+import { MonthlySalesChart } from './MonthlySalesChart';
+import { BrazilAtasMap } from './BrazilAtasMap';
 
 interface DashboardViewProps {
   state: AppState;
   deadlines: DeadlineEntry[];
-  onOpenModal: (type: 'missao') => void;
+  onOpenModal: (type: 'missao' | 'ata') => void;
   onToggleMission: (id: number) => void;
   onDeleteMission: (id: number) => void;
   onRedeemReward: (name: string, cost: number) => void;
@@ -131,6 +133,16 @@ export function DashboardView({
                 : 'Tudo sob controle nos próximos 7 dias'}
             </p>
           </div>
+        </div>
+      </div>
+
+      {/* Analytics Row: Monthly Sales Chart + Brazil Atas Map */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+        <div className="lg:col-span-6 flex flex-col">
+          <MonthlySalesChart empenhos={state.empenhos} />
+        </div>
+        <div className="lg:col-span-6 flex flex-col">
+          <BrazilAtasMap atas={state.atas} onOpenModal={onOpenModal} />
         </div>
       </div>
 

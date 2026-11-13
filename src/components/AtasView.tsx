@@ -1,6 +1,6 @@
 import { CheckCircle2, Lock, Plus, Trash2 } from 'lucide-react';
 import { AppState, AtaARP } from '../types';
-import { formatBRL } from '../utils';
+import { formatBRL, inferUFFromText } from '../utils';
 
 interface AtasViewProps {
   state: AppState;
@@ -21,6 +21,8 @@ export function AtasView({ state, onOpenModal, onDeleteAta }: AtasViewProps) {
       0
     );
 
+    const uf = (a.uf || inferUFFromText(a.orgao) || '').toUpperCase();
+
     return (
       <div
         key={a.id}
@@ -28,10 +30,15 @@ export function AtasView({ state, onOpenModal, onDeleteAta }: AtasViewProps) {
       >
         <div className="flex justify-between items-start gap-3">
           <div className="min-w-0">
-            <div className="flex items-center gap-2 text-xs">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="font-mono-num font-bold text-orange-400">
                 {a.numero}
               </span>
+              {uf && (
+                <span className="font-mono-num font-bold text-[10px] px-1.5 py-0.5 rounded bg-orange-500/15 text-orange-300 border border-orange-500/30">
+                  {uf}
+                </span>
+              )}
               <span className="text-zinc-600" aria-hidden="true">
                 ·
               </span>
