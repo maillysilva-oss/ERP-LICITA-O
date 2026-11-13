@@ -49,7 +49,7 @@ function sanitizeAttachments(atts?: Attachment[]): Attachment[] {
     name: cleanStr(a.name, 255, 'anexo'),
     size: cleanStr(a.size, 40, ''),
     dataUrl:
-      typeof a.dataUrl === 'string' && a.dataUrl.length <= 160000
+      typeof a.dataUrl === 'string' && a.dataUrl.length <= 80000
         ? a.dataUrl
         : null,
   }));
@@ -295,8 +295,11 @@ export function subscribeUserWorkspace(
         }
       },
       (error) => {
-        onError(error);
-        handleFirestoreError(error, OperationType.GET, userDocPath);
+        try {
+          handleFirestoreError(error, OperationType.GET, userDocPath);
+        } catch (err) {
+          onError(err);
+        }
       }
     )
   );
@@ -321,8 +324,11 @@ export function subscribeUserWorkspace(
           onPatch(apply(items));
         },
         (error) => {
-          onError(error);
-          handleFirestoreError(error, OperationType.LIST, colPath);
+          try {
+            handleFirestoreError(error, OperationType.LIST, colPath);
+          } catch (err) {
+            onError(err);
+          }
         }
       )
     );
@@ -558,22 +564,35 @@ const ALL_SUBCOLLECTIONS = [
 ];
 
 async function clearUserSubcollections(uid: string) {
-  const batch = writeBatch(db);
+  let batch = writeBatch(db);
+  let opCount = 0;
+
   for (const colName of ALL_SUBCOLLECTIONS) {
     const colPath = `users/${uid}/${colName}`;
     try {
       const snap = await getDocs(
         query(collection(db, 'users', uid, colName), where('ownerId', '==', uid))
       );
-      snap.docs.forEach((d) => batch.delete(d.ref));
+      for (const d of snap.docs) {
+        batch.delete(d.ref);
+        opCount += 1;
+        if (opCount >= 450) {
+          await batch.commit();
+          batch = writeBatch(db);
+          opCount = 0;
+        }
+      }
     } catch (error) {
       handleFirestoreError(error, OperationType.LIST, colPath);
     }
   }
-  try {
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, `users/${uid}`);
+
+  if (opCount > 0) {
+    try {
+      await batch.commit();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `users/${uid}`);
+    }
   }
 }
 

@@ -133,13 +133,13 @@ service cloud.firestore {
     }
 
     function isValidAtaARP(data, userId) {
-      return data.keys().hasAll(['id', 'ownerId', 'numero', 'orgao', 'uf', 'objeto', 'adesao', 'valorTotal', 'saldoCarona', 'vigenca', 'createdAt', 'updatedAt'])
+      return data.keys().hasAll(['id', 'ownerId', 'numero', 'orgao', 'objeto', 'adesao', 'valorTotal', 'saldoCarona', 'vigenca', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly(['id', 'ownerId', 'numero', 'orgao', 'uf', 'objeto', 'adesao', 'valorTotal', 'saldoCarona', 'vigenca', 'createdAt', 'updatedAt'])
         && data.id is int && data.id > 0
         && data.ownerId is string && data.ownerId.size() <= 128 && data.ownerId == userId
         && data.numero is string && data.numero.size() >= 1 && data.numero.size() <= 100
         && data.orgao is string && data.orgao.size() >= 1 && data.orgao.size() <= 200
-        && data.uf is string && data.uf.size() <= 2
+        && (!('uf' in data) || (data.uf is string && data.uf.size() <= 2))
         && data.objeto is string && data.objeto.size() <= 500
         && data.adesao is string && data.adesao in ['COM', 'SEM']
         && (data.valorTotal is int || data.valorTotal is float) && data.valorTotal >= 0
@@ -150,7 +150,7 @@ service cloud.firestore {
     }
 
     function isValidEmpenhoItem(data, userId) {
-      return data.keys().hasAll(['id', 'ownerId', 'numero', 'tipo', 'ataId', 'orgao', 'valor', 'prazo', 'dataVenda', 'status', 'attachments', 'createdAt', 'updatedAt'])
+      return data.keys().hasAll(['id', 'ownerId', 'numero', 'tipo', 'ataId', 'orgao', 'valor', 'prazo', 'status', 'attachments', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly(['id', 'ownerId', 'numero', 'tipo', 'ataId', 'orgao', 'valor', 'prazo', 'dataVenda', 'status', 'attachments', 'createdAt', 'updatedAt'])
         && data.id is int && data.id > 0
         && data.ownerId is string && data.ownerId.size() <= 128 && data.ownerId == userId
@@ -160,7 +160,7 @@ service cloud.firestore {
         && data.orgao is string && data.orgao.size() >= 1 && data.orgao.size() <= 200
         && (data.valor is int || data.valor is float) && data.valor >= 0
         && data.prazo is string && data.prazo.size() <= 32
-        && data.dataVenda is string && data.dataVenda.size() <= 32
+        && (!('dataVenda' in data) || (data.dataVenda is string && data.dataVenda.size() <= 32))
         && data.status is string && data.status in ['Recebido', 'Em Separação', 'Faturado', 'Entregue', 'Pago']
         && isValidAttachmentList(data.attachments)
         && data.createdAt is timestamp
@@ -358,6 +358,7 @@ service cloud.firestore {
         allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
         allow create: if isValidId(userId) && isValidId(ataId) && isOwner(userId)
           && isValidAtaARP(incoming(), userId)
+          && 'uf' in incoming().keys()
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
           && parentWorkspaceExists(userId);
@@ -378,7 +379,8 @@ service cloud.firestore {
         allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
         allow create: if isValidId(userId) && isValidId(empenhoId) && isOwner(userId)
           && isValidEmpenhoItem(incoming(), userId)
-          && incoming().status in ['Recebido', 'Em Separação', 'Faturado', 'Entregue']
+          && 'dataVenda' in incoming().keys()
+          && incoming().status in ['Recebido', 'Em Separação', 'Faturado', 'Entregue', 'Pago']
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
           && parentWorkspaceExists(userId);

@@ -99,6 +99,7 @@ const NAV_ITEMS: Array<{
 export default function App() {
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [workspaceReady, setWorkspaceReady] = useState(false);
 
   const initialRoute = useMemo(() => {
     const parsed = parseLocationPath(window.location.pathname, 'home');
@@ -154,7 +155,28 @@ export default function App() {
       return;
     }
     console.error(error);
-    showToast('Erro ao sincronizar dados com o Firestore.');
+
+    let detail = '';
+    if (error instanceof Error) {
+      try {
+        const parsed = JSON.parse(error.message) as {
+          error?: string;
+          operationType?: string;
+          path?: string;
+        };
+        if (parsed?.error) {
+          detail = `${parsed.error}${parsed.path ? ` (${parsed.operationType || 'op'}: ${parsed.path})` : ''}`;
+        }
+      } catch {
+        detail = error.message;
+      }
+    }
+
+    showToast(
+      detail
+        ? `Erro no Firestore: ${detail}`
+        : 'Erro ao sincronizar dados com o Firestore.'
+    );
   };
 
   useEffect(() => {
@@ -171,6 +193,7 @@ export default function App() {
       setAuthReady(true);
 
       if (!user) {
+        setWorkspaceReady(false);
         setState(createDefaultState());
         setActiveTab('home');
         setModalType('');
@@ -180,6 +203,7 @@ export default function App() {
         return;
       }
 
+      setWorkspaceReady(false);
       const currentParsed = parseLocationPath(
         window.location.pathname,
         'dashboard'
@@ -200,6 +224,7 @@ export default function App() {
       try {
         await ensureUserWorkspace(user);
         if (currentUidRef.current !== user.uid) return;
+        setWorkspaceReady(true);
         unsubWorkspace = subscribeUserWorkspace(
           user.uid,
           (patch) => {
@@ -213,13 +238,11 @@ export default function App() {
             }));
           },
           (err) => {
-            const quotaMsg = formatFirestoreQuotaOrAuthError(err);
-            if (quotaMsg) {
-              showToast(quotaMsg);
-            }
+            reportAsyncError(err);
           }
         );
       } catch (err) {
+        setWorkspaceReady(true);
         reportAsyncError(err);
       }
     });
@@ -300,7 +323,8 @@ export default function App() {
     coinGain: number,
     message: string,
     bigWin = false,
-    updater?: (prev: AppState) => AppState
+    updater?: (prev: AppState) => AppState,
+    syncStats = true
   ) => {
     const uid = firebaseUser?.uid;
     let computedXp = state.xp + xpGain;
@@ -335,7 +359,7 @@ export default function App() {
       };
     });
 
-    if (uid) {
+    if (uid && syncStats) {
       void updateWorkspaceStats(uid, computedXp, computedCoins).catch(
         reportAsyncError
       );
@@ -365,7 +389,8 @@ export default function App() {
       25,
       'Dados de exemplo carregados no Firestore',
       false,
-      () => demoState
+      () => demoState,
+      false
     );
 
     if (uid) {
@@ -1303,6 +1328,19 @@ export default function App() {
           </div>
         )}
       </>
+    );
+  }
+
+  if (!workspaceReady) {
+    return (
+      <div className="min-h-screen bg-[#09090b] text-zinc-100 flex items-center justify-center p-6">
+        <div className="bg-[#121215] border border-zinc-800 rounded-xl px-6 py-5 flex items-center gap-3">
+          <div className="w-4 h-4 rounded-full border-2 border-orange-500 border-t-transparent animate-spin" />
+          <span className="text-sm font-semibold text-zinc-200">
+            Sincronizando espaço de trabalho no Firebase...
+          </span>
+        </div>
+      </div>
     );
   }
 

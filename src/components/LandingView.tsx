@@ -30,9 +30,20 @@ function mapFirebaseAuthError(error: unknown): string {
     return 'Falha de conexão com o Firebase. Verifique sua internet e tente novamente.';
   }
   if (code === 'auth/unauthorized-domain') {
-    return 'Domínio não autorizado no Firebase Auth. Verifique as configurações do projeto.';
+    return `Domínio (${window.location.hostname}) não autorizado no Firebase Auth. Adicione este domínio em Authentication > Settings > Authorized domains.`;
   }
-  return 'Não foi possível autenticar com o Firebase. Tente novamente.';
+  if (code === 'auth/operation-not-allowed') {
+    return 'O login com Google não está ativado no Firebase Auth deste projeto.';
+  }
+  if (code === 'auth/user-disabled') {
+    return 'Esta conta foi desativada no Firebase Authentication.';
+  }
+  if (code === 'auth/invalid-api-key' || code === 'auth/app-not-authorized') {
+    return `Configuração de API/App não autorizada no Firebase (${code}).`;
+  }
+  return code
+    ? `Não foi possível autenticar com o Firebase (${code}).`
+    : 'Não foi possível autenticar com o Firebase. Tente novamente.';
 }
 
 export function LandingView({
