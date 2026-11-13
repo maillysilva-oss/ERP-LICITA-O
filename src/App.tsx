@@ -49,6 +49,11 @@ import {
   EntityFormModal,
   KanbanFormExtras,
 } from './components/EntityFormModal';
+import {
+  buildRoutePath,
+  parseLocationPath,
+  TAB_ROUTES,
+} from './routes';
 
 const NAV_ITEMS: Array<{
   id: TabId;
@@ -66,15 +71,100 @@ const NAV_ITEMS: Array<{
 ];
 
 export default function App() {
+  const initialRoute = useMemo(
+    () => parseLocationPath(window.location.pathname),
+    []
+  );
+
   const [state, setState] = useState<AppState>(() => loadState());
-  const [activeTab, setActiveTab] = useState<TabId>('dashboard');
+  const [activeTab, setActiveTab] = useState<TabId>(initialRoute.tab);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const [modalType, setModalType] = useState<ModalType>('');
-  const [editId, setEditId] = useState<number | null>(null);
-  const [detailCardId, setDetailCardId] = useState<number | null>(null);
+  const [modalType, setModalType] = useState<ModalType>(initialRoute.modalType);
+  const [editId, setEditId] = useState<number | null>(initialRoute.editId);
+  const [detailCardId, setDetailCardId] = useState<number | null>(
+    initialRoute.detailCardId
+  );
 
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+  const syncUrl = (
+    next: {
+      tab: TabId;
+      modalType?: ModalType;
+      editId?: number | null;
+      detailCardId?: number | null;
+    },
+    replace = false
+  ) => {
+    const targetPath = buildRoutePath(next);
+    if (window.location.pathname !== targetPath) {
+      if (replace) {
+        window.history.replaceState(null, '', targetPath);
+      } else {
+        window.history.pushState(null, '', targetPath);
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (window.location.pathname === '/' || window.location.pathname === '') {
+      syncUrl(
+        {
+          tab: activeTab,
+          modalType,
+          editId,
+          detailCardId,
+        },
+        true
+      );
+    }
+    const handlePopState = () => {
+      const parsed = parseLocationPath(window.location.pathname);
+      setActiveTab(parsed.tab);
+      setModalType(parsed.modalType);
+      setEditId(parsed.editId);
+      setDetailCardId(parsed.detailCardId);
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  const navigateToTab = (tab: TabId) => {
+    setActiveTab(tab);
+    setModalType('');
+    setEditId(null);
+    setDetailCardId(null);
+    setMobileMenuOpen(false);
+    syncUrl({ tab });
+  };
+
+  const openExecutorModal = (
+    tab: TabId,
+    type: ModalType,
+    targetEditId: number | null = null
+  ) => {
+    setActiveTab(tab);
+    setDetailCardId(null);
+    setEditId(targetEditId);
+    setModalType(type);
+    syncUrl({ tab, modalType: type, editId: targetEditId });
+  };
+
+  const openCardDetailRoute = (cardId: number) => {
+    setActiveTab('kanban');
+    setModalType('');
+    setEditId(null);
+    setDetailCardId(cardId);
+    syncUrl({ tab: 'kanban', detailCardId: cardId });
+  };
+
+  const closeActiveOverlay = () => {
+    setModalType('');
+    setEditId(null);
+    setDetailCardId(null);
+    syncUrl({ tab: activeTab });
+  };
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
@@ -253,6 +343,7 @@ export default function App() {
       ],
     }));
     setDetailCardId(newId);
+    syncUrl({ tab: 'kanban', detailCardId: newId });
   };
 
   const handleDeleteKanbanCol = (colId: string) => {
@@ -604,6 +695,7 @@ export default function App() {
   ) => {
     setModalType('');
     setEditId(null);
+    syncUrl({ tab: activeTab });
 
     if (type === 'kanban-col') {
       setState((prev) => ({
@@ -848,26 +940,32 @@ export default function App() {
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
+          const routeMeta = TAB_ROUTES[item.id];
           return (
-            <button
+            <a
               key={item.id}
-              onClick={() => {
-                setActiveTab(item.id);
-                setMobileMenuOpen(false);
+              href={routeMeta.path}
+              data-slug={routeMeta.slug}
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                e.preventDefault();
+                navigateToTab(item.id);
               }}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+              className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                 isActive
                   ? 'bg-orange-500/12 text-orange-300 border border-orange-500/25'
                   : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900/70 border border-transparent'
               }`}
             >
-              <Icon
-                className={`w-4 h-4 shrink-0 ${
-                  isActive ? 'text-orange-400' : 'text-zinc-500'
-                }`}
-              />
-              <span className="truncate">{item.label}</span>
-            </button>
+              <span className="flex items-center gap-3 min-w-0">
+                <Icon
+                  className={`w-4 h-4 shrink-0 ${
+                    isActive ? 'text-orange-400' : 'text-zinc-500'
+                  }`}
+                />
+                <span className="truncate">{item.label}</span>
+              </span>
+            </a>
           );
         })}
       </nav>
@@ -934,12 +1032,21 @@ export default function App() {
               <span className="font-semibold text-zinc-100 truncate">
                 {activeNav.label}
               </span>
+              <span className="hidden md:inline text-xs font-mono-num text-zinc-500">
+                {buildRoutePath({
+                  tab: activeTab,
+                  modalType,
+                  editId,
+                  detailCardId,
+                })}
+              </span>
             </div>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
             <button
               onClick={handleToggleSound}
+              data-slug="alternar-som"
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#121215] hover:bg-zinc-800 border border-zinc-800 text-xs font-medium text-zinc-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               title="Alternar efeitos sonoros"
             >
@@ -955,6 +1062,7 @@ export default function App() {
 
             <button
               onClick={handleLoadDemo}
+              data-slug="carregar-exemplo"
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
@@ -963,6 +1071,7 @@ export default function App() {
 
             <button
               onClick={handleResetAll}
+              data-slug="zerar-tudo"
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-300 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" />
@@ -977,10 +1086,7 @@ export default function App() {
             <DashboardView
               state={state}
               deadlines={deadlines}
-              onOpenModal={(type) => {
-                setEditId(null);
-                setModalType(type);
-              }}
+              onOpenModal={(type) => openExecutorModal('dashboard', type)}
               onToggleMission={handleToggleMission}
               onDeleteMission={(id) => handleDeleteItem('missions', id)}
               onRedeemReward={handleRedeemReward}
@@ -990,11 +1096,8 @@ export default function App() {
           {activeTab === 'kanban' && (
             <KanbanView
               state={state}
-              onOpenModal={(type) => {
-                setEditId(null);
-                setModalType(type);
-              }}
-              onOpenCardDetail={(id) => setDetailCardId(id)}
+              onOpenModal={(type) => openExecutorModal('kanban', type)}
+              onOpenCardDetail={(id) => openCardDetailRoute(id)}
               onQuickAddCard={handleQuickAddCard}
               onDeleteCol={handleDeleteKanbanCol}
               onDeleteCard={(id) => handleDeleteItem('kanban', id)}
@@ -1006,10 +1109,7 @@ export default function App() {
           {activeTab === 'agenda' && (
             <AgendaView
               deadlines={deadlines}
-              onOpenModal={(type) => {
-                setEditId(null);
-                setModalType(type);
-              }}
+              onOpenModal={(type) => openExecutorModal('agenda', type)}
               onDeleteAgendaItem={(id) => handleDeleteItem('agenda', id)}
             />
           )}
@@ -1017,10 +1117,7 @@ export default function App() {
           {activeTab === 'atas' && (
             <AtasView
               state={state}
-              onOpenModal={(type) => {
-                setEditId(null);
-                setModalType(type);
-              }}
+              onOpenModal={(type) => openExecutorModal('atas', type)}
               onDeleteAta={(id) => handleDeleteItem('atas', id)}
             />
           )}
@@ -1028,10 +1125,9 @@ export default function App() {
           {activeTab === 'empenhos' && (
             <EmpenhosView
               state={state}
-              onOpenModal={(type, id) => {
-                setEditId(id ?? null);
-                setModalType(type);
-              }}
+              onOpenModal={(type, id) =>
+                openExecutorModal('empenhos', type, id ?? null)
+              }
               onDeleteEmpenho={(id) => handleDeleteItem('empenhos', id)}
               onAdvanceEmpenho={handleAdvanceEmpenho}
               onDownloadAttachment={handleDownloadAttachment}
@@ -1041,10 +1137,7 @@ export default function App() {
           {activeTab === 'contratos' && (
             <ContratosView
               state={state}
-              onOpenModal={(type) => {
-                setEditId(null);
-                setModalType(type);
-              }}
+              onOpenModal={(type) => openExecutorModal('contratos', type)}
               onDeleteContrato={(id) => handleDeleteItem('contratos', id)}
             />
           )}
@@ -1065,10 +1158,7 @@ export default function App() {
           {activeTab === 'anexos' && (
             <AnexosView
               state={state}
-              onOpenModal={(type) => {
-                setEditId(null);
-                setModalType(type);
-              }}
+              onOpenModal={(type) => openExecutorModal('anexos', type)}
               onDeleteAnexo={(id) => handleDeleteItem('anexos', id)}
             />
           )}
@@ -1081,10 +1171,7 @@ export default function App() {
           modalType={modalType}
           editId={editId}
           state={state}
-          onClose={() => {
-            setModalType('');
-            setEditId(null);
-          }}
+          onClose={closeActiveOverlay}
           onSubmit={handleFormSubmit}
         />
       )}
@@ -1095,7 +1182,7 @@ export default function App() {
           key={detailCard.id}
           card={detailCard}
           cols={state.kanbanCols}
-          onClose={() => setDetailCardId(null)}
+          onClose={closeActiveOverlay}
           onToggleLabel={handleToggleCardLabel}
           onUpdateField={handleUpdateCardField}
           onAddChecklistItem={handleAddChecklistItem}
@@ -1110,11 +1197,9 @@ export default function App() {
           onDownloadAttachment={(cardId, attIdx) =>
             handleDownloadAttachment('kanban', cardId, attIdx)
           }
-          onOpenFullEdit={(cardId) => {
-            setDetailCardId(null);
-            setEditId(cardId);
-            setModalType('kanban');
-          }}
+          onOpenFullEdit={(cardId) =>
+            openExecutorModal('kanban', 'kanban', cardId)
+          }
           onDeleteCard={(cardId) => handleDeleteItem('kanban', cardId)}
         />
       )}
