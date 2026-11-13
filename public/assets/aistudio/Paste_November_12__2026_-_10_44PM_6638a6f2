@@ -1,0 +1,1892 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PrintPress Soluções — Licitações</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,800&display=swap" rel="stylesheet">
+  <style>
+    * { font-family: 'Plus Jakarta Sans', sans-serif; }
+    body { background: radial-gradient(circle at top left, #1c1917, #111113 55%, #09090b); color: #fafafa; min-height: 100vh; }
+    .glass { background: rgba(24, 24, 27, 0.78); backdrop-filter: blur(14px); border: 1px solid rgba(255, 255, 255, 0.08); }
+    .glass-card { background: linear-gradient(145deg, rgba(28, 25, 23, 0.88), rgba(15, 15, 18, 0.94)); border: 1px solid rgba(255, 255, 255, 0.08); transition: all 0.22s ease; }
+    .glass-card:hover { transform: translateY(-2px); border-color: rgba(249, 115, 22, 0.55); box-shadow: 0 12px 28px -8px rgba(249, 115, 22, 0.28); }
+    .tab-active { background: linear-gradient(135deg, #f97316, #ea580c); color: #fff; box-shadow: 0 6px 20px -4px rgba(249, 115, 22, 0.5); border-color: transparent; }
+    .xp-shimmer { background: linear-gradient(90deg, #f59e0b, #f97316, #ea580c, #fb923c); background-size: 200% 200%; animation: gradientShift 4s ease infinite; }
+    @keyframes gradientShift { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
+    .kanban-col { min-height: 440px; }
+    .drag-over { border: 2px dashed #f97316 !important; background: rgba(249, 115, 22, 0.08) !important; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: rgba(15, 15, 18, 0.6); }
+    ::-webkit-scrollbar-thumb { background: rgba(249, 115, 22, 0.45); border-radius: 999px; }
+  </style>
+</head>
+<body class="antialiased selection:bg-orange-500 selection:text-white">
+
+  <!-- TOP GAMIFICATION BAR -->
+  <header class="sticky top-0 z-40 glass border-b border-zinc-800/90 px-4 lg:px-8 py-3">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3.5">
+        <!-- LOGO SVG VETORIZADA PRINTPRESS -->
+        <div class="w-12 h-12 rounded-2xl bg-zinc-900/95 border border-orange-500/35 flex items-center justify-center shadow-lg shadow-orange-500/20 shrink-0 p-1.5">
+          <svg viewBox="0 0 100 120" class="w-full h-full overflow-visible" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="ppMainGrad" x1="22" y1="8" x2="88" y2="75" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#F7941D"/>
+                <stop offset="55%" stop-color="#F15A24"/>
+                <stop offset="100%" stop-color="#E65100"/>
+              </linearGradient>
+              <linearGradient id="ppRibbonGrad" x1="15" y1="55" x2="48" y2="115" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#D84315"/>
+                <stop offset="40%" stop-color="#F57C00"/>
+                <stop offset="100%" stop-color="#FFA726"/>
+              </linearGradient>
+            </defs>
+
+            <!-- Bloco pixelado superior esquerdo -->
+            <rect x="27" y="10" width="14" height="14" rx="2" fill="#F7941D"/>
+            <rect x="13" y="24" width="14" height="14" rx="2" fill="#F58220"/>
+
+            <!-- Arco superior direito da letra P -->
+            <path d="M41 10 H60 C79 10 92 22.5 92 41 C92 59.5 79 72 60 72 H41 V56 H59 C68.5 56 75 49.8 75 41 C75 32.2 68.5 26 59 26 H41 V10 Z" fill="url(#ppMainGrad)"/>
+
+            <!-- Braço interno da fita (dobra traseira) -->
+            <path d="M13 55 C13 48.5 18.5 45 26 45 H41 V60 H26 C21 60 17 61.5 15 64.5 C13.5 62 13 58.5 13 55 Z" fill="#E65100"/>
+            <path d="M27 60 H41 V76 L27 69 V60 Z" fill="#D84315"/>
+
+            <!-- Fita curva inferior frontal -->
+            <path d="M13 55 C13 78 27 94 49 95 V114 C23 113 13 91 13 66 V55 Z" fill="url(#ppRibbonGrad)"/>
+            
+            <!-- Brilho sutil na borda da dobra da fita -->
+            <path d="M13.5 55 C13.5 77 27 93 48.5 94.5" stroke="#FFB74D" stroke-width="1.4" stroke-linecap="round" opacity="0.75"/>
+          </svg>
+        </div>
+        <div>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <div class="leading-none">
+              <h1 class="text-xl font-extrabold italic tracking-tight text-white">
+                PrintPress
+              </h1>
+              <div class="flex items-center gap-1.5 mt-0.5">
+                <span class="text-[9px] font-bold tracking-[0.22em] uppercase text-orange-400">SOLUÇÕES</span>
+                <span class="text-[9px] text-zinc-600">•</span>
+                <span class="text-[10px] font-extrabold tracking-[0.18em] uppercase text-orange-500 bg-orange-500/10 px-1.5 py-0.5 rounded border border-orange-500/25">LICITAÇÕES</span>
+              </div>
+            </div>
+            <span id="badge-level" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-orange-500/15 text-orange-300 border border-orange-500/30">
+              Nível 1 • Licitante Iniciante
+            </span>
+          </div>
+          <div class="flex items-center gap-2 mt-1.5">
+            <div class="w-40 sm:w-56 h-2 bg-zinc-800 rounded-full overflow-hidden p-0.5 border border-zinc-700">
+              <div id="xp-bar" class="h-full xp-shimmer rounded-full transition-all duration-500" style="width: 0%"></div>
+            </div>
+            <span id="xp-text" class="text-[11px] font-semibold text-zinc-300">0 / 500 XP</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center flex-wrap gap-2.5">
+        <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-orange-500/15 border border-orange-500/30 text-orange-300 font-bold text-sm">
+          <span>🪙</span>
+          <span id="coins-count">0</span>
+          <span class="text-xs font-medium text-orange-200/80">PrintCoins</span>
+        </div>
+
+        <button onclick="toggleSound()" id="sound-btn" class="px-3 py-1.5 rounded-xl glass hover:bg-zinc-800 text-xs font-semibold text-zinc-200 transition" title="Som de dopamina">
+          🔊 Som ON
+        </button>
+        <button onclick="loadDemoData()" class="px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-xs font-bold transition">
+          🔄 Carregar Exemplo
+        </button>
+        <button onclick="resetAllData()" class="px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-xs font-bold transition">
+          🧹 Zerar Tudo
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN CONTAINER -->
+  <main class="max-w-7xl mx-auto px-4 lg:px-8 py-6">
+    <!-- NAVIGATION TABS -->
+    <nav class="flex items-center gap-2 overflow-x-auto pb-3 mb-6">
+      <button onclick="switchTab('dashboard')" id="tab-dashboard" class="tab-btn tab-active px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold border border-zinc-700/70 whitespace-nowrap transition">
+        ⚡ Painel & Missões
+      </button>
+      <button onclick="switchTab('kanban')" id="tab-kanban" class="tab-btn glass px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-zinc-300 hover:text-white whitespace-nowrap transition">
+        📋 Quadro Trello
+      </button>
+      <button onclick="switchTab('agenda')" id="tab-agenda" class="tab-btn glass px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-zinc-300 hover:text-white whitespace-nowrap transition">
+        📅 Agenda & Prazos
+      </button>
+      <button onclick="switchTab('atas')" id="tab-atas" class="tab-btn glass px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-zinc-300 hover:text-white whitespace-nowrap transition">
+        📜 Atas (Com/Sem Adesão)
+      </button>
+      <button onclick="switchTab('empenhos')" id="tab-empenhos" class="tab-btn glass px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-zinc-300 hover:text-white whitespace-nowrap transition">
+        🚀 Empenhos & Dispensas
+      </button>
+      <button onclick="switchTab('contratos')" id="tab-contratos" class="tab-btn glass px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-zinc-300 hover:text-white whitespace-nowrap transition">
+        🖨️ Comodato & Aluguel
+      </button>
+      <button onclick="switchTab('pastas')" id="tab-pastas" class="tab-btn glass px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-zinc-300 hover:text-white whitespace-nowrap transition">
+        📂 Pastas de Editais & IA
+      </button>
+      <button onclick="switchTab('anexos')" id="tab-anexos" class="tab-btn glass px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-zinc-300 hover:text-white whitespace-nowrap transition">
+        🗂️ Cofre & CNDs
+      </button>
+    </nav>
+
+    <!-- ================= TAB 1: DASHBOARD & MISSÕES ================= -->
+    <section id="view-dashboard" class="tab-view space-y-6">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="glass-card rounded-2xl p-5">
+          <div class="flex justify-between items-start">
+            <span class="text-xs font-bold uppercase tracking-wider text-orange-400">Atas Ativas</span>
+            <span class="text-xl">📜</span>
+          </div>
+          <p id="kpi-atas" class="text-2xl font-extrabold text-white mt-2">0</p>
+          <p id="kpi-atas-sub" class="text-xs text-zinc-400 mt-1">R$ 0,00 em saldo global</p>
+        </div>
+
+        <div class="glass-card rounded-2xl p-5">
+          <div class="flex justify-between items-start">
+            <span class="text-xs font-bold uppercase tracking-wider text-emerald-400">Empenhos & Dispensas</span>
+            <span class="text-xl">💸</span>
+          </div>
+          <p id="kpi-empenhos" class="text-2xl font-extrabold text-white mt-2">R$ 0,00</p>
+          <p id="kpi-empenhos-sub" class="text-xs text-zinc-400 mt-1">0 processos em andamento</p>
+        </div>
+
+        <div class="glass-card rounded-2xl p-5">
+          <div class="flex justify-between items-start">
+            <span class="text-xs font-bold uppercase tracking-wider text-amber-400">Comodato & Aluguel</span>
+            <span class="text-xl">🖨️</span>
+          </div>
+          <p id="kpi-contratos" class="text-2xl font-extrabold text-white mt-2">R$ 0,00/mês</p>
+          <p id="kpi-contratos-sub" class="text-xs text-zinc-400 mt-1">0 equipamentos instalados</p>
+        </div>
+
+        <div class="glass-card rounded-2xl p-5">
+          <div class="flex justify-between items-start">
+            <span class="text-xs font-bold uppercase tracking-wider text-rose-400">Alertas & Prazos</span>
+            <span class="text-xl">⏰</span>
+          </div>
+          <p id="kpi-alertas" class="text-2xl font-extrabold text-white mt-2">0</p>
+          <p id="kpi-alertas-sub" class="text-xs text-zinc-400 mt-1">Tudo sob controle</p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="lg:col-span-2 glass rounded-2xl p-6">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h2 class="text-lg font-extrabold text-white">🎯 Missões Diárias do Escritório</h2>
+              <p class="text-xs text-zinc-400">Conclua tarefas rápidas para ganhar XP e PrintCoins</p>
+            </div>
+            <button onclick="openModal('missao')" class="px-3 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-500 text-xs font-bold text-white transition">
+              + Nova Missão
+            </button>
+          </div>
+          <div id="missions-list" class="space-y-3"></div>
+        </div>
+
+        <div class="glass rounded-2xl p-6">
+          <h2 class="text-lg font-extrabold text-white mb-1">🎁 Lojinha de Recompensas</h2>
+          <p class="text-xs text-zinc-400 mb-4">Troque seus PrintCoins por recompensas reais no seu dia</p>
+          <div class="space-y-3">
+            <div class="p-3.5 rounded-xl bg-zinc-900/80 border border-zinc-800 flex items-center justify-between">
+              <div>
+                <p class="text-sm font-bold text-white">☕ Pausa Café Especial</p>
+                <p class="text-xs text-zinc-400">15 min off sem olhar o Compras.gov</p>
+              </div>
+              <button onclick="redeemReward('Pausa Café Especial', 50)" class="px-3 py-1.5 rounded-lg bg-orange-500/20 hover:bg-orange-500/30 border border-orange-500/40 text-orange-300 text-xs font-extrabold">
+                50 🪙
+              </button>
+            </div>
+            <div class="p-3.5 rounded-xl bg-zinc-900/80 border border-zinc-800 flex items-center justify-between">
+              <div>
+                <p class="text-sm font-bold text-white">🍕 Almoço / Delivery VIP</p>
+                <p class="text-xs text-zinc-400">Pedido liberado por meta batida</p>
+              </div>
+              <button onclick="redeemReward('Almoço / Delivery VIP', 150)" class="px-3 py-1.5 rounded-lg bg-orange-500/20 hover:bg-orange-500/30 border border-orange-500/40 text-orange-300 text-xs font-extrabold">
+                150 🪙
+              </button>
+            </div>
+            <div class="p-3.5 rounded-xl bg-zinc-900/80 border border-zinc-800 flex items-center justify-between">
+              <div>
+                <p class="text-sm font-bold text-white">🏖️ Sexta-feira Off às 15h</p>
+                <p class="text-xs text-zinc-400">Encerrar expediente mais cedo</p>
+              </div>
+              <button onclick="redeemReward('Sexta-feira Off às 15h', 400)" class="px-3 py-1.5 rounded-lg bg-orange-500/20 hover:bg-orange-500/30 border border-orange-500/40 text-orange-300 text-xs font-extrabold">
+                400 🪙
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= TAB 2: QUADRO TRELLO (KANBAN) ================= -->
+    <section id="view-kanban" class="tab-view hidden space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-xl font-extrabold text-white">📋 Quadro Trello — Gestão Visual de Pregões</h2>
+          <p class="text-xs text-zinc-400">Clique em qualquer cartão para abrir o verso estilo Trello (Checklists, Etiquetas, Comentários e Anexos) ou arraste entre colunas!</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <input type="text" id="kanban-search" oninput="renderKanban()" placeholder="🔍 Filtrar cartões ou etiquetas..." class="bg-zinc-900/90 border border-zinc-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-orange-500 w-48 sm:w-60" />
+          <button onclick="openModal('kanban-col')" class="px-3.5 py-2 rounded-xl glass hover:bg-zinc-800 text-xs sm:text-sm font-bold text-zinc-200 border border-zinc-700">
+            + Nova Lista
+          </button>
+          <button onclick="openModal('kanban')" class="px-4 py-2 rounded-xl bg-gradient-to-r from-orange-500 to-amber-600 hover:opacity-95 text-xs sm:text-sm font-bold text-white shadow-lg shadow-orange-500/25">
+            + Novo Cartão
+          </button>
+        </div>
+      </div>
+
+      <!-- Quadro horizontal com scroll suave estilo Trello -->
+      <div class="flex items-start gap-4 overflow-x-auto pb-4" id="kanban-board"></div>
+    </section>
+
+    <!-- ================= TAB 3: AGENDA & PRAZOS ================= -->
+    <section id="view-agenda" class="tab-view hidden space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-xl font-extrabold text-white">📅 Agenda Inteligente & Radar de Prazos</h2>
+          <p class="text-xs text-zinc-400">Sessões de disputa, impugnações, entregas de empenho e vencimentos em um só lugar</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="openModal('agenda')" class="px-4 py-2 rounded-xl bg-gradient-to-r from-orange-500 to-amber-600 hover:opacity-95 text-xs sm:text-sm font-bold text-white shadow-lg shadow-orange-500/25">
+            + Agendar Prazo / Sessão
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="lg:col-span-2 glass rounded-2xl p-5">
+          <div class="flex items-center justify-between mb-4">
+            <button onclick="changeMonth(-1)" class="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-bold">◀ Anterior</button>
+            <h3 id="calendar-month-label" class="text-base font-extrabold text-white capitalize"></h3>
+            <button onclick="changeMonth(1)" class="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-bold">Próximo ▶</button>
+          </div>
+          <div class="grid grid-cols-7 gap-1.5 text-center text-[11px] font-bold text-zinc-400 mb-2">
+            <div>Dom</div><div>Seg</div><div>Ter</div><div>Qua</div><div>Qui</div><div>Sex</div><div>Sáb</div>
+          </div>
+          <div id="calendar-grid" class="grid grid-cols-7 gap-1.5"></div>
+        </div>
+
+        <div class="glass rounded-2xl p-5 flex flex-col">
+          <h3 class="text-base font-extrabold text-white mb-1">🚨 Próximos Prazos Críticos</h3>
+          <p class="text-xs text-zinc-400 mb-4">Integra eventos manuais + vencimentos de Atas, Empenhos e CNDs</p>
+          <div id="agenda-timeline" class="space-y-3 overflow-y-auto max-h-[430px] pr-1"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= TAB 4: ATAS DE REGISTRO DE PREÇO ================= -->
+    <section id="view-atas" class="tab-view hidden space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-xl font-extrabold text-white">📜 Atas de Registro de Preço (ARP)</h2>
+          <p class="text-xs text-zinc-400">Separação clara entre Atas Com Adesão (Carona) e Sem Adesão, com controle de saldo</p>
+        </div>
+        <button onclick="openModal('ata')" class="px-4 py-2 rounded-xl bg-gradient-to-r from-orange-500 to-amber-600 text-xs sm:text-sm font-bold text-white shadow-lg">
+          + Cadastrar Ata (ARP)
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="glass rounded-2xl p-5">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="text-base font-extrabold text-emerald-300">✅ Atas COM Adesão (Carona Liberada)</h3>
+            <span id="count-atas-com" class="text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300">0</span>
+          </div>
+          <div id="list-atas-com" class="space-y-3"></div>
+        </div>
+
+        <div class="glass rounded-2xl p-5">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="text-base font-extrabold text-orange-300">🔒 Atas SEM Adesão (Uso Exclusivo Órgão)</h3>
+            <span id="count-atas-sem" class="text-xs font-bold px-2.5 py-1 rounded-full bg-orange-500/20 text-orange-300">0</span>
+          </div>
+          <div id="list-atas-sem" class="space-y-3"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= TAB 5: EMPENHOS & DISPENSAS ================= -->
+    <section id="view-empenhos" class="tab-view hidden space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-xl font-extrabold text-white">🚀 Esteira de Empenhos & Dispensas</h2>
+          <p class="text-xs text-zinc-400">Vincule às suas Atas cadastradas, anexe a Nota de Empenho e avance até "Pago" (+150 XP)!</p>
+        </div>
+        <button onclick="openModal('empenho')" class="px-4 py-2 rounded-xl bg-gradient-to-r from-orange-500 to-amber-600 text-xs sm:text-sm font-bold text-white shadow-lg">
+          + Novo Empenho / Dispensa
+        </button>
+      </div>
+      <div id="list-empenhos" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </section>
+
+    <!-- ================= TAB 6: COMODATO & ALUGUEL ================= -->
+    <section id="view-contratos" class="tab-view hidden space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-xl font-extrabold text-white">🖨️ Contratos Ganhos: Comodato & Aluguel</h2>
+          <p class="text-xs text-zinc-400">Controle de equipamentos instalados, franquia de páginas/insumos e faturamento recorrente</p>
+        </div>
+        <button onclick="openModal('contrato')" class="px-4 py-2 rounded-xl bg-gradient-to-r from-orange-500 to-amber-600 text-xs sm:text-sm font-bold text-white shadow-lg">
+          + Novo Comodato / Aluguel
+        </button>
+      </div>
+      <div id="list-contratos" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+    </section>
+
+    <!-- ================= TAB 7: PASTAS DE EDITAIS & IA ================= -->
+    <section id="view-pastas" class="tab-view hidden space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-xl font-extrabold text-white">📂 Diretório de Editais & Assistente IA</h2>
+          <p class="text-xs text-zinc-400">Conecte sua pasta organizada por Ano / Mês / Dia / Edital (PDF, DOCX, XLSX, TXT) e converse com os arquivos</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <label class="cursor-pointer px-4 py-2 rounded-xl bg-gradient-to-r from-orange-500 to-amber-600 text-xs sm:text-sm font-bold text-white shadow-lg">
+            📁 Conectar Pasta Completa
+            <input type="file" webkitdirectory directory multiple class="hidden" onchange="handleFolderUpload(event)" />
+          </label>
+          <label class="cursor-pointer px-4 py-2 rounded-xl glass hover:bg-zinc-800 text-xs sm:text-sm font-bold text-zinc-200">
+            📄 Anexar Arquivos Soltos
+            <input type="file" multiple accept=".pdf,.docx,.xlsx,.xls,.txt,.csv" class="hidden" onchange="handleFolderUpload(event)" />
+          </label>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="glass rounded-2xl p-5 flex flex-col">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-sm font-extrabold text-white">🗂️ Estrutura Indexada</h3>
+            <span id="indexed-count" class="text-xs font-bold text-orange-400">0 arquivos</span>
+          </div>
+          <select id="folder-scope-select" class="w-full mb-3 bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-xs text-zinc-200">
+            <option value="ALL">🌐 Conversar com TODA a pasta</option>
+          </select>
+          <div id="folder-tree" class="space-y-2 overflow-y-auto max-h-[380px] text-xs text-zinc-300">
+            <p class="text-zinc-400 italic">Nenhuma pasta carregada ainda. Selecione sua pasta de editais acima.</p>
+          </div>
+        </div>
+
+        <div class="lg:col-span-2 glass rounded-2xl p-5 flex flex-col justify-between min-h-[460px]">
+          <div>
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-zinc-800">
+              <div>
+                <h3 class="text-sm font-extrabold text-white">🤖 Copiloto de Editais (Busca Local + Gemini IA)</h3>
+                <p class="text-[11px] text-zinc-400">Pergunte sobre prazos, exigências técnicas, atestados, penalidades ou carona</p>
+              </div>
+              <input type="password" id="gemini-api-key" placeholder="Opcional: Cole sua Gemini API Key" class="bg-zinc-900/90 border border-zinc-700 rounded-xl px-3 py-1.5 text-xs text-zinc-200 w-56" />
+            </div>
+
+            <div id="ai-chat-box" class="py-4 space-y-3 max-h-[290px] overflow-y-auto text-xs sm:text-sm">
+              <div class="p-3.5 rounded-2xl bg-zinc-900/80 border border-zinc-800 text-zinc-300">
+                👋 Conecte sua pasta de editais ao lado e faça perguntas! Funciona tanto com <b>busca inteligente offline instantânea</b> nos seus PDFs/DOCX/XLSX quanto com a <b>Gemini API</b> se você informar sua chave.
+              </div>
+            </div>
+          </div>
+
+          <div class="pt-3 border-t border-zinc-800 space-y-2">
+            <div class="flex flex-wrap gap-1.5">
+              <button onclick="quickPrompt('Quais os prazos de entrega e vigência nestes editais?')" class="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-[11px] text-zinc-300">⏱️ Prazos de entrega</button>
+              <button onclick="quickPrompt('Este edital permite adesão (carona) de outros órgãos?')" class="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-[11px] text-zinc-300">🚗 Permite carona?</button>
+              <button onclick="quickPrompt('Quais documentos de habilitação técnica e atestados são exigidos?')" class="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-[11px] text-zinc-300">📋 Habilitação técnica</button>
+            </div>
+            <div class="flex gap-2">
+              <input type="text" id="ai-question-input" placeholder="Pergunte algo sobre os editais anexados..." class="flex-1 bg-zinc-900 border border-zinc-700 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-white focus:outline-none focus:border-orange-500" onkeydown="if(event.key==='Enter') askFoldersAI()" />
+              <button onclick="askFoldersAI()" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-orange-500 to-amber-600 font-bold text-xs sm:text-sm text-white">
+                Enviar
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= TAB 8: COFRE DE ANEXOS & CNDs ================= -->
+    <section id="view-anexos" class="tab-view hidden space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-xl font-extrabold text-white">🗂️ Cofre de Anexos, Certidões (CNDs) & Atestados</h2>
+          <p class="text-xs text-zinc-400">Organize documentos da empresa com alerta automático de validade</p>
+        </div>
+        <button onclick="openModal('anexo')" class="px-4 py-2 rounded-xl bg-gradient-to-r from-orange-500 to-amber-600 text-xs sm:text-sm font-bold text-white shadow-lg">
+          + Cadastrar Documento / CND
+        </button>
+      </div>
+      <div id="list-anexos" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </section>
+  </main>
+
+  <!-- UNIVERSAL MODAL -->
+  <div id="modal-backdrop" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto" onclick="if(event.target===this) closeModal()">
+    <div id="modal-box" class="glass-card rounded-2xl max-w-lg w-full p-6 border border-orange-500/30 shadow-2xl my-auto">
+      <div class="flex items-center justify-between mb-4">
+        <h3 id="modal-title" class="text-lg font-extrabold text-white">Novo Registro</h3>
+        <button onclick="closeModal()" class="text-zinc-400 hover:text-white text-lg font-bold px-2">✕</button>
+      </div>
+      <form id="modal-form" onsubmit="handleFormSubmit(event)" class="space-y-3.5 text-xs sm:text-sm"></form>
+      <div id="modal-custom-body" class="hidden space-y-4 text-xs sm:text-sm"></div>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden px-4 py-3 rounded-2xl bg-gradient-to-r from-orange-600 to-amber-600 text-white text-xs sm:text-sm font-bold shadow-2xl transition-all"></div>
+
+  <script>
+    // ==================== STATE & STORAGE ====================
+    const STORAGE_KEY = 'printpress_licitacoes_v1';
+    const DEFAULT_KANBAN_COLS = [
+      { id: 'backlog', title: '📥 Editais / A Fazer', color: 'border-orange-500/50', badge: 'bg-orange-500/20 text-orange-300' },
+      { id: 'doing', title: '⚡ Em Preparação / Disputa', color: 'border-amber-500/50', badge: 'bg-amber-500/20 text-amber-300' },
+      { id: 'review', title: '📑 Habilitação / Pós-Venda', color: 'border-sky-500/50', badge: 'bg-sky-500/20 text-sky-300' },
+      { id: 'done', title: '🏆 Ganho / Concluído', color: 'border-emerald-500/50', badge: 'bg-emerald-500/20 text-emerald-300' }
+    ];
+
+    const TRELLO_LABELS = [
+      { id: 'urgente', name: 'Urgente', cls: 'bg-rose-500/25 text-rose-300 border-rose-500/40' },
+      { id: 'edital', name: 'Edital Analisado', cls: 'bg-orange-500/25 text-orange-300 border-orange-500/40' },
+      { id: 'cotacao', name: 'Cotação OK', cls: 'bg-amber-500/25 text-amber-300 border-amber-500/40' },
+      { id: 'habilitacao', name: 'Docs / CNDs', cls: 'bg-sky-500/25 text-sky-300 border-sky-500/40' },
+      { id: 'carona', name: 'Adesão / Carona', cls: 'bg-emerald-500/25 text-emerald-300 border-emerald-500/40' }
+    ];
+
+    const defaultState = {
+      xp: 0,
+      coins: 0,
+      sound: true,
+      missions: [],
+      kanbanCols: JSON.parse(JSON.stringify(DEFAULT_KANBAN_COLS)),
+      kanban: [],
+      agenda: [],
+      atas: [],
+      empenhos: [],
+      contratos: [],
+      anexos: [],
+      folderFiles: []
+    };
+
+    let state = loadState();
+    let currentModalType = '';
+    let editingItemId = null;
+    let tempAttachments = [];
+    let calDate = new Date();
+
+    function loadState() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('licitaquest_pro_v3');
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          return {
+            ...defaultState,
+            ...parsed,
+            kanbanCols: parsed.kanbanCols && parsed.kanbanCols.length ? parsed.kanbanCols : JSON.parse(JSON.stringify(DEFAULT_KANBAN_COLS))
+          };
+        }
+      } catch (e) {}
+      return JSON.parse(JSON.stringify(defaultState));
+    }
+
+    function saveState() {
+      const toSave = { ...state, folderFiles: state.folderFiles.map(f => ({ ...f, text: f.text.slice(0, 15000) })) };
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
+      } catch (e) {
+        showToast('⚠️ Limite de armazenamento local atingido. Evite anexos muito pesados.');
+      }
+      renderAll();
+    }
+
+    // ==================== FILE ATTACHMENT HELPERS ====================
+    function readFilesAsAttachments(fileList) {
+      return Promise.all(Array.from(fileList || []).map(file => new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve({
+          id: Date.now() + Math.random(),
+          name: file.name,
+          size: Math.round(file.size / 1024) + ' KB',
+          dataUrl: file.size <= 2500000 ? reader.result : null
+        });
+        reader.onerror = () => resolve({ id: Date.now() + Math.random(), name: file.name, size: '', dataUrl: null });
+        reader.readAsDataURL(file);
+      })));
+    }
+
+    async function handleModalFileAttach(event) {
+      const added = await readFilesAsAttachments(event.target.files);
+      tempAttachments.push(...added);
+      renderTempAttachments();
+      event.target.value = '';
+    }
+
+    function removeTempAttachment(idx) {
+      tempAttachments.splice(idx, 1);
+      renderTempAttachments();
+    }
+
+    function renderTempAttachments() {
+      const box = document.getElementById('modal-attachments-list');
+      if (!box) return;
+      if (!tempAttachments.length) {
+        box.innerHTML = `<p class="text-[11px] text-slate-500">Nenhum anexo vinculado ainda.</p>`;
+        return;
+      }
+      box.innerHTML = tempAttachments.map((att, idx) => `
+        <div class="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-slate-800/80 border border-slate-700 text-xs">
+          <span class="truncate text-slate-200">📎 ${att.name} <span class="text-slate-400">(${att.size})</span></span>
+          <button type="button" onclick="removeTempAttachment(${idx})" class="text-rose-400 hover:text-rose-300 font-bold ml-2">✕</button>
+        </div>
+      `).join('');
+    }
+
+    function downloadAttachment(collection, itemId, attIdx) {
+      const item = state[collection]?.find(x => x.id === itemId);
+      const att = item?.attachments?.[attIdx];
+      if (!att) return;
+      if (att.dataUrl) {
+        const a = document.createElement('a');
+        a.href = att.dataUrl;
+        a.download = att.name;
+        a.click();
+      } else {
+        showToast(`📎 Anexo registrado: ${att.name} (arquivo maior que 2,5MB salvo apenas como referência).`);
+      }
+    }
+
+    // ==================== DOPAMINE AUDIO & CONFETTI ====================
+    function playDopamineSound(type = 'xp') {
+      if (!state.sound) return;
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        const now = ctx.currentTime;
+        if (type === 'win') {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(523.25, now);
+          osc.frequency.setValueAtTime(659.25, now + 0.09);
+          osc.frequency.setValueAtTime(783.99, now + 0.18);
+          osc.frequency.setValueAtTime(1046.5, now + 0.27);
+          gain.gain.setValueAtTime(0.18, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+          osc.start(now);
+          osc.stop(now + 0.55);
+        } else {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(587.33, now);
+          osc.frequency.setValueAtTime(880, now + 0.08);
+          gain.gain.setValueAtTime(0.12, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+          osc.start(now);
+          osc.stop(now + 0.25);
+        }
+      } catch (e) {}
+    }
+
+    function rewardUser(xpGain, coinGain, message, bigWin = false) {
+      const oldLevel = Math.floor(state.xp / 500) + 1;
+      state.xp += xpGain;
+      state.coins += coinGain;
+      const newLevel = Math.floor(state.xp / 500) + 1;
+
+      if (bigWin || newLevel > oldLevel) {
+        playDopamineSound('win');
+        if (typeof confetti === 'function') {
+          confetti({ particleCount: 90, spread: 70, origin: { y: 0.65 } });
+        }
+      } else {
+        playDopamineSound('xp');
+      }
+
+      const levelBonus = newLevel > oldLevel ? ` 🎉 LEVEL UP! Nível ${newLevel}!` : '';
+      showToast(`${message} (+${xpGain} XP | +${coinGain} 🪙)${levelBonus}`);
+      saveState();
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      if (!toast) return;
+      toast.textContent = msg;
+      toast.classList.remove('hidden');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => toast.classList.add('hidden'), 3600);
+    }
+
+    function switchTab(tabId) {
+      document.querySelectorAll('.tab-view').forEach(el => el.classList.add('hidden'));
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.classList.remove('tab-active');
+        btn.classList.add('glass', 'text-zinc-300');
+      });
+
+      const activeView = document.getElementById('view-' + tabId);
+      if (activeView) activeView.classList.remove('hidden');
+
+      const activeBtn = document.getElementById('tab-' + tabId);
+      if (activeBtn) {
+        activeBtn.classList.add('tab-active');
+        activeBtn.classList.remove('glass', 'text-zinc-300');
+      }
+    }
+
+    function toggleSound() {
+      state.sound = !state.sound;
+      saveState();
+      showToast(state.sound ? '🔊 Efeitos sonoros ativados!' : '🔇 Efeitos sonoros silenciados.');
+    }
+
+    function resetAllData() {
+      state = JSON.parse(JSON.stringify(defaultState));
+      localStorage.removeItem(STORAGE_KEY);
+      saveState();
+      showToast('🧹 Todos os dados foram zerados.');
+    }
+
+    function fmtDate(offsetDays = 0) {
+      const d = new Date();
+      d.setDate(d.getDate() + offsetDays);
+      return d.toISOString().split('T')[0];
+    }
+
+    function loadDemoData() {
+      state = {
+        ...state,
+        missions: [
+          { id: 1, title: 'Conferir novas publicações no PNCP e Compras.gov', xp: 60, coins: 25, done: false },
+          { id: 2, title: 'Enviar cotação de toners e cilindros para PE 018/2026', xp: 80, coins: 35, done: false },
+          { id: 3, title: 'Validar certidões negativas (CND Federal e FGTS)', xp: 50, coins: 20, done: true }
+        ],
+        kanbanCols: JSON.parse(JSON.stringify(DEFAULT_KANBAN_COLS)),
+        kanban: [
+          {
+            id: 101,
+            title: 'PE 018/2026 - Pref. Maringá',
+            desc: 'Analisar termo de referência e cotar multifuncionais A3/A4 para secretarias.',
+            col: 'backlog',
+            priority: 'Alta',
+            labels: ['edital', 'cotacao'],
+            checklist: [
+              { id: 1, text: 'Ler Termo de Referência completo', done: true },
+              { id: 2, text: 'Solicitar 3 cotações de toner e cilindros', done: false },
+              { id: 3, text: 'Cadastrar proposta inicial no Compras.gov', done: false }
+            ],
+            comments: [
+              { id: 1, text: 'Edital sem exigência de amostra física. Margem excelente!', date: 'Hoje, 14:20' }
+            ],
+            due: fmtDate(2),
+            attachments: [{ name: 'Edital_PE_018_2026.pdf', size: '420 KB', dataUrl: null }]
+          },
+          {
+            id: 102,
+            title: 'Impugnação Edital Hospital Regional',
+            desc: 'Ajustar exigência restritiva de marca no Lote 2',
+            col: 'doing',
+            priority: 'Urgente',
+            labels: ['urgente'],
+            checklist: [
+              { id: 1, text: 'Redigir peça de impugnação', done: true },
+              { id: 2, text: 'Protocolar no portal antes das 17h', done: false }
+            ],
+            comments: [],
+            due: fmtDate(1),
+            attachments: []
+          },
+          {
+            id: 103,
+            title: 'Habilitação PE 009/2026',
+            desc: 'Anexar atestado de capacidade técnica e balanço',
+            col: 'review',
+            priority: 'Média',
+            labels: ['habilitacao'],
+            checklist: [],
+            comments: [],
+            due: fmtDate(4),
+            attachments: []
+          },
+          {
+            id: 104,
+            title: 'Pregão Ganho - Secretaria Saúde',
+            desc: 'Homologado! Aguardando assinatura da Ata com Carona',
+            col: 'done',
+            priority: 'Concluído',
+            labels: ['carona'],
+            checklist: [{ id: 1, text: 'Conferir minuta da ARP', done: true }],
+            comments: [],
+            due: fmtDate(0),
+            attachments: []
+          }
+        ],
+        agenda: [
+          { id: 201, title: 'Sessão Pública PE 024/2026 (Compras.gov)', date: fmtDate(1), time: '09:00', category: 'Disputa', notes: 'Lote 1 a 4 - Preparar planilha de lances' },
+          { id: 202, title: 'Prazo Final Impugnação Edital 112/2026', date: fmtDate(3), time: '17:00', category: 'Prazo Legal', notes: 'Protocolar via portal eletrônico' },
+          { id: 203, title: 'Entrega Empenho NE-2026/884', date: fmtDate(6), time: '14:00', category: 'Entrega', notes: 'Almoxarifado Central' }
+        ],
+        atas: [
+          { id: 301, numero: 'ARP 042/2026', orgao: 'Prefeitura de Londrina/PR', objeto: 'Analisadores Hematológicos e Reagentes', adesao: 'COM', valorTotal: 480000, saldoCarona: 960000, vigenca: fmtDate(180) },
+          { id: 302, numero: 'ARP 019/2026', orgao: 'Consórcio Intermunicipal de Saúde', objeto: 'Impressoras Multifuncionais Corporativas', adesao: 'SEM', valorTotal: 215000, saldoCarona: 0, vigenca: fmtDate(120) }
+        ],
+        empenhos: [
+          { id: 401, numero: 'NE 2026/00412', tipo: 'Empenho', ataId: 301, orgao: 'Prefeitura de Londrina/PR', valor: 42500, prazo: fmtDate(5), status: 'Em Separação', attachments: [{ name: 'NE_2026_00412.pdf', size: '185 KB', dataUrl: null }] },
+          { id: 402, numero: 'Dispensa 014/2026', tipo: 'Dispensa', ataId: '', orgao: 'Câmara Municipal', valor: 18900, prazo: fmtDate(2), status: 'Faturado', attachments: [] }
+        ],
+        contratos: [
+          { id: 501, tipo: 'Comodato', orgao: 'UPA Zona Norte', equipamento: '3x Analisador Bioquímico Automático', franquia: '12.000 testes/mês', valorMensal: 28500, vencimento: fmtDate(240) },
+          { id: 502, tipo: 'Aluguel', orgao: 'Secretaria de Educação', equipamento: '18x Multifuncional Laser A3/A4', franquia: '45.000 págs/mês', valorMensal: 14200, vencimento: fmtDate(310) }
+        ],
+        anexos: [
+          { id: 601, nome: 'CND Federal / PGFN', categoria: 'Certidão Fiscal', validade: fmtDate(12), link: 'certidao_federal_2026.pdf' },
+          { id: 602, nome: 'CRF - Regularidade FGTS', categoria: 'Certidão Trabalhista', validade: fmtDate(4), link: 'crf_fgts.pdf' },
+          { id: 603, nome: 'Atestado Capacidade Técnica - Hospital Estadual', categoria: 'Qualificação Técnica', validade: fmtDate(365), link: 'atestado_tecnico.pdf' }
+        ],
+        folderFiles: []
+      };
+      saveState();
+      rewardUser(50, 25, '✨ Dados de exemplo carregados com sucesso!');
+    }
+
+    // ==================== RENDER FUNCTIONS ====================
+    function formatBRL(v) {
+      return Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    }
+
+    function daysUntil(dateStr) {
+      if (!dateStr) return 999;
+      const now = new Date();
+      now.setHours(0, 0, 0, 0);
+      const target = new Date(dateStr + 'T00:00:00');
+      return Math.round((target - now) / (1000 * 60 * 60 * 24));
+    }
+
+    function renderHeader() {
+      const level = Math.floor(state.xp / 500) + 1;
+      const currentXP = state.xp % 500;
+      const titles = ['Licitante Iniciante', 'Analista de Pregões', 'Estrategista de Atas', 'Mestre da 14.133', 'Lenda das Licitações'];
+      const title = titles[Math.min(level - 1, titles.length - 1)];
+      document.getElementById('badge-level').textContent = `Nível ${level} • ${title}`;
+      document.getElementById('xp-bar').style.width = `${(currentXP / 500) * 100}%`;
+      document.getElementById('xp-text').textContent = `${currentXP} / 500 XP`;
+      document.getElementById('coins-count').textContent = state.coins;
+      document.getElementById('sound-btn').textContent = state.sound ? '🔊 Som ON' : '🔇 Som OFF';
+    }
+
+    function renderDashboard() {
+      const totalAtas = state.atas.reduce((acc, a) => acc + Number(a.valorTotal || 0), 0);
+      document.getElementById('kpi-atas').textContent = state.atas.length;
+      document.getElementById('kpi-atas-sub').textContent = `${formatBRL(totalAtas)} em atas ativas`;
+
+      const ativosEmp = state.empenhos.filter(e => e.status !== 'Pago');
+      const totalEmp = ativosEmp.reduce((acc, e) => acc + Number(e.valor || 0), 0);
+      document.getElementById('kpi-empenhos').textContent = formatBRL(totalEmp);
+      document.getElementById('kpi-empenhos-sub').textContent = `${ativosEmp.length} processos ativos`;
+
+      const totalRec = state.contratos.reduce((acc, c) => acc + Number(c.valorMensal || 0), 0);
+      document.getElementById('kpi-contratos').textContent = `${formatBRL(totalRec)}/mês`;
+      document.getElementById('kpi-contratos-sub').textContent = `${state.contratos.length} contratos vigentes`;
+
+      const urgentCount = getAllDeadlines().filter(d => d.days <= 7 && d.days >= 0).length;
+      document.getElementById('kpi-alertas').textContent = urgentCount;
+      document.getElementById('kpi-alertas-sub').textContent = urgentCount > 0 ? `${urgentCount} prazos nos próximos 7 dias` : 'Nenhum prazo crítico nos próximos 7 dias';
+
+      const mList = document.getElementById('missions-list');
+      if (!state.missions.length) {
+        mList.innerHTML = `<p class="text-xs text-slate-400 py-4 text-center">Nenhuma missão cadastrada. Clique em "+ Nova Missão" para criar sua rotina diária!</p>`;
+        return;
+      }
+      mList.innerHTML = state.missions.map(m => `
+        <div class="p-3.5 rounded-xl bg-slate-900/70 border ${m.done ? 'border-emerald-500/30 opacity-70' : 'border-slate-800'} flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <input type="checkbox" ${m.done ? 'checked' : ''} onchange="toggleMission(${m.id})" class="w-4 h-4 accent-fuchsia-500 rounded cursor-pointer" />
+            <div>
+              <p class="text-sm font-bold ${m.done ? 'line-through text-slate-400' : 'text-white'}">${m.title}</p>
+              <span class="text-[11px] font-semibold text-amber-300">+${m.xp} XP • +${m.coins} 🪙</span>
+            </div>
+          </div>
+          <button onclick="deleteItem('missions', ${m.id})" class="text-slate-500 hover:text-rose-400 text-xs">✕</button>
+        </div>
+      `).join('');
+    }
+
+    function toggleMission(id) {
+      const m = state.missions.find(x => x.id === id);
+      if (!m) return;
+      m.done = !m.done;
+      if (m.done) rewardUser(m.xp, m.coins, `🎯 Missão concluída: ${m.title}`);
+      else saveState();
+    }
+
+    function redeemReward(name, cost) {
+      if (state.coins < cost) {
+        showToast(`⚠️ Você precisa de ${cost} LicitaCoins para resgatar "${name}".`);
+        return;
+      }
+      state.coins -= cost;
+      playDopamineSound('win');
+      if (typeof confetti === 'function') confetti({ particleCount: 70, spread: 60, origin: { y: 0.7 } });
+      showToast(`🎁 Recompensa resgatada: ${name}! Aproveite!`);
+      saveState();
+    }
+
+    // ==================== TRELLO KANBAN ====================
+    function getKanbanCols() {
+      if (!state.kanbanCols || !state.kanbanCols.length) {
+        state.kanbanCols = JSON.parse(JSON.stringify(DEFAULT_KANBAN_COLS));
+      }
+      return state.kanbanCols;
+    }
+
+    function renderKanban() {
+      const board = document.getElementById('kanban-board');
+      const cols = getKanbanCols();
+      const query = (document.getElementById('kanban-search')?.value || '').toLowerCase().trim();
+
+      board.innerHTML = cols.map(col => {
+        let cards = state.kanban.filter(c => c.col === col.id);
+        if (query) {
+          cards = cards.filter(c => {
+            const labelNames = (c.labels || []).map(lid => TRELLO_LABELS.find(l => l.id === lid)?.name || '').join(' ').toLowerCase();
+            return (c.title || '').toLowerCase().includes(query) ||
+                   (c.desc || '').toLowerCase().includes(query) ||
+                   labelNames.includes(query);
+          });
+        }
+
+        return `
+          <div class="glass rounded-2xl p-3.5 border-t-4 ${col.color || 'border-orange-500/50'} kanban-col flex flex-col w-80 shrink-0"
+               ondragover="event.preventDefault(); this.classList.add('drag-over')"
+               ondragleave="this.classList.remove('drag-over')"
+               ondrop="handleKanbanDrop(event, '${col.id}')">
+            <div class="flex items-center justify-between mb-3 px-1">
+              <div class="flex items-center gap-2 min-w-0">
+                <h3 class="text-xs font-extrabold uppercase tracking-wider text-white truncate">${col.title}</h3>
+                <span class="text-xs font-bold px-2 py-0.5 rounded-full ${col.badge || 'bg-orange-500/20 text-orange-300'}">${cards.length}</span>
+              </div>
+              ${!['backlog', 'doing', 'review', 'done'].includes(col.id) ? `<button onclick="deleteKanbanCol('${col.id}')" class="text-zinc-500 hover:text-rose-400 text-xs" title="Remover lista">✕</button>` : ''}
+            </div>
+
+            <div class="space-y-2.5 flex-1">
+              ${cards.length === 0 ? `<p class="text-[11px] text-zinc-500 text-center py-6 border border-dashed border-zinc-800 rounded-xl">Arraste cartões ou crie abaixo</p>` : ''}
+              ${cards.map(c => {
+                const d = daysUntil(c.due);
+                const dueBadge = c.due ? `<span class="text-[10px] px-2 py-0.5 rounded-md font-semibold ${d < 0 ? 'bg-rose-500/20 text-rose-300' : d <= 3 ? 'bg-amber-500/20 text-amber-300' : 'bg-zinc-800 text-zinc-300'}">📅 ${c.due}</span>` : '';
+                const atts = c.attachments || [];
+                const checklist = c.checklist || [];
+                const doneChecks = checklist.filter(i => i.done).length;
+                const commentsCount = (c.comments || []).length;
+                const labels = (c.labels || []).map(lid => TRELLO_LABELS.find(l => l.id === lid)).filter(Boolean);
+
+                return `
+                  <div draggable="true"
+                       ondragstart="event.dataTransfer.setData('text/plain', '${c.id}')"
+                       onclick="openTrelloCardDetail(${c.id})"
+                       class="glass-card rounded-xl p-3.5 cursor-pointer group">
+                    <!-- Etiquetas estilo Trello -->
+                    ${labels.length ? `
+                      <div class="flex flex-wrap gap-1 mb-2">
+                        ${labels.map(l => `<span class="text-[10px] font-bold px-2 py-0.5 rounded-md border ${l.cls}">${l.name}</span>`).join('')}
+                      </div>
+                    ` : ''}
+
+                    <div class="flex items-start justify-between gap-2">
+                      <h4 class="text-sm font-bold text-white group-hover:text-orange-300 transition leading-snug">${c.title}</h4>
+                      <button type="button" onclick="event.stopPropagation(); deleteItem('kanban', ${c.id})" class="opacity-0 group-hover:opacity-100 text-zinc-500 hover:text-rose-400 text-xs transition" title="Excluir cartão">✕</button>
+                    </div>
+
+                    ${c.desc ? `<p class="text-xs text-zinc-400 mt-1 line-clamp-2">${c.desc}</p>` : ''}
+
+                    <!-- Badges de atividade estilo Trello (Checklist, Comentários, Anexos, Data) -->
+                    <div class="flex flex-wrap items-center gap-1.5 mt-3 pt-2.5 border-t border-zinc-800/80">
+                      ${dueBadge}
+                      ${checklist.length ? `
+                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-md ${doneChecks === checklist.length ? 'bg-emerald-500/20 text-emerald-300' : 'bg-zinc-800 text-zinc-300'}">
+                          ☑️ ${doneChecks}/${checklist.length}
+                        </span>
+                      ` : ''}
+                      ${commentsCount ? `<span class="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-zinc-800 text-zinc-300">💬 ${commentsCount}</span>` : ''}
+                      ${atts.length ? `<span class="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-zinc-800 text-orange-300">📎 ${atts.length}</span>` : ''}
+                      ${col.id !== 'done'
+                        ? `<button type="button" onclick="event.stopPropagation(); advanceKanban(${c.id})" class="ml-auto text-[11px] font-bold text-emerald-400 hover:text-emerald-300">Avançar ➔</button>`
+                        : `<span class="ml-auto text-[11px] font-bold text-emerald-400">✔ Ganho</span>`}
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+
+            <!-- Criação rápida no rodapé da lista igual ao Trello -->
+            <div class="mt-3 pt-2 border-t border-zinc-800/70">
+              <div class="flex gap-1.5">
+                <input type="text" id="quick-card-input-${col.id}" placeholder="+ Adicionar um cartão..."
+                       onkeydown="if(event.key==='Enter') quickAddKanbanCard('${col.id}')"
+                       class="flex-1 bg-zinc-900/70 hover:bg-zinc-900 focus:bg-zinc-900 border border-transparent focus:border-orange-500/50 rounded-xl px-3 py-2 text-xs text-white placeholder-zinc-400 focus:outline-none transition" />
+                <button type="button" onclick="quickAddKanbanCard('${col.id}')" class="px-2.5 py-1.5 rounded-xl bg-orange-500/20 hover:bg-orange-500/35 text-orange-300 text-xs font-extrabold transition">+</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function quickAddKanbanCard(colId) {
+      const input = document.getElementById('quick-card-input-' + colId);
+      if (!input) return;
+      const title = input.value.trim();
+      if (!title) return;
+      input.value = '';
+      state.kanban.push({
+        id: Date.now(),
+        title,
+        desc: '',
+        col: colId,
+        priority: 'Média',
+        labels: [],
+        checklist: [],
+        comments: [],
+        due: '',
+        attachments: []
+      });
+      rewardUser(25, 10, `📋 Cartão criado: ${title}`);
+    }
+
+    function deleteKanbanCol(colId) {
+      state.kanbanCols = getKanbanCols().filter(c => c.id !== colId);
+      state.kanban.forEach(card => {
+        if (card.col === colId) card.col = 'backlog';
+      });
+      saveState();
+      showToast('🗑️ Lista removida (cartões movidos para a primeira coluna).');
+    }
+
+    function handleKanbanDrop(event, targetCol) {
+      event.preventDefault();
+      event.currentTarget.classList.remove('drag-over');
+      const id = Number(event.dataTransfer.getData('text/plain'));
+      moveKanbanCard(id, targetCol);
+    }
+
+    function advanceKanban(id) {
+      const card = state.kanban.find(c => c.id === id);
+      const cols = getKanbanCols();
+      if (!card) return;
+      const idx = cols.findIndex(col => col.id === card.col);
+      if (idx < cols.length - 1) {
+        moveKanbanCard(id, cols[idx + 1].id);
+      }
+    }
+
+    function moveKanbanCard(id, targetCol) {
+      const card = state.kanban.find(c => c.id === id);
+      const cols = getKanbanCols();
+      if (!card || card.col === targetCol) return;
+      const wasDone = card.col === 'done';
+      card.col = targetCol;
+      const targetObj = cols.find(c => c.id === targetCol);
+      if (targetCol === 'done' && !wasDone) {
+        rewardUser(120, 50, `🏆 Cartão concluído no Trello: ${card.title}`, true);
+      } else {
+        rewardUser(20, 10, `📋 Cartão movido para ${targetObj ? targetObj.title : targetCol}`);
+      }
+    }
+
+    // ==================== VERSO DO CARTÃO ESTILO TRELLO ====================
+    function openTrelloCardDetail(cardId) {
+      const card = state.kanban.find(c => c.id === cardId);
+      if (!card) return;
+      if (!card.labels) card.labels = [];
+      if (!card.checklist) card.checklist = [];
+      if (!card.comments) card.comments = [];
+      if (!card.attachments) card.attachments = [];
+
+      const cols = getKanbanCols();
+      const box = document.getElementById('modal-box');
+      box.classList.remove('max-w-lg');
+      box.classList.add('max-w-2xl');
+
+      document.getElementById('modal-title').innerHTML = `
+        <span class="text-xs font-bold uppercase tracking-wider text-orange-400 block">Cartão Trello • Detalhes & Checklist</span>
+        <span class="text-lg font-extrabold text-white">${card.title}</span>
+      `;
+      document.getElementById('modal-form').classList.add('hidden');
+      const customBody = document.getElementById('modal-custom-body');
+      customBody.classList.remove('hidden');
+
+      const totalChecks = card.checklist.length;
+      const doneChecks = card.checklist.filter(i => i.done).length;
+      const pct = totalChecks ? Math.round((doneChecks / totalChecks) * 100) : 0;
+
+      customBody.innerHTML = `
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <!-- Coluna Principal (Esquerda) -->
+          <div class="md:col-span-2 space-y-4">
+            <!-- Etiquetas -->
+            <div>
+              <p class="text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-1.5">🏷️ Etiquetas</p>
+              <div class="flex flex-wrap gap-1.5">
+                ${TRELLO_LABELS.map(l => {
+                  const active = card.labels.includes(l.id);
+                  return `
+                    <button type="button" onclick="toggleCardLabel(${card.id}, '${l.id}')"
+                            class="text-[11px] font-bold px-2.5 py-1 rounded-lg border transition ${active ? l.cls + ' ring-2 ring-white/40' : 'bg-zinc-900 border-zinc-700 text-zinc-400 opacity-65 hover:opacity-100'}">
+                      ${active ? '✔ ' : '+ '}${l.name}
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+
+            <!-- Descrição -->
+            <div>
+              <p class="text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-1">📝 Descrição / Observações do Pregão</p>
+              <textarea rows="2" onchange="updateCardField(${card.id}, 'desc', this.value)"
+                        class="w-full bg-zinc-900 border border-zinc-700 rounded-xl p-2.5 text-xs text-white focus:border-orange-500 focus:outline-none"
+                        placeholder="Adicione observações detalhadas do edital...">${card.desc || ''}</textarea>
+            </div>
+
+            <!-- Checklist Estilo Trello -->
+            <div class="p-3.5 rounded-xl bg-zinc-900/80 border border-zinc-800 space-y-2.5">
+              <div class="flex items-center justify-between">
+                <p class="text-xs font-extrabold text-white">☑️ Checklist de Conferência</p>
+                <span class="text-[11px] font-bold text-orange-300">${pct}% concluído</span>
+              </div>
+              <div class="w-full h-1.5 bg-zinc-800 rounded-full overflow-hidden">
+                <div class="h-full bg-gradient-to-r from-orange-500 to-emerald-400 transition-all duration-300" style="width:${pct}%"></div>
+              </div>
+              <div class="space-y-1.5 max-h-40 overflow-y-auto">
+                ${card.checklist.map(item => `
+                  <div class="flex items-center justify-between gap-2 p-1.5 rounded-lg hover:bg-zinc-800/70">
+                    <label class="flex items-center gap-2 cursor-pointer flex-1">
+                      <input type="checkbox" ${item.done ? 'checked' : ''} onchange="toggleChecklistItem(${card.id}, ${item.id})" class="accent-orange-500 w-4 h-4 rounded" />
+                      <span class="text-xs ${item.done ? 'line-through text-zinc-500' : 'text-zinc-200'}">${item.text}</span>
+                    </label>
+                    <button type="button" onclick="deleteChecklistItem(${card.id}, ${item.id})" class="text-zinc-500 hover:text-rose-400 text-xs">✕</button>
+                  </div>
+                `).join('')}
+              </div>
+              <div class="flex gap-2 pt-1">
+                <input type="text" id="new-check-input" placeholder="Adicionar item ao checklist..."
+                       onkeydown="if(event.key==='Enter'){event.preventDefault(); addChecklistItem(${card.id});}"
+                       class="flex-1 bg-zinc-950 border border-zinc-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:border-orange-500 focus:outline-none" />
+                <button type="button" onclick="addChecklistItem(${card.id})" class="px-3 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-500 text-xs font-bold text-white">Adicionar</button>
+              </div>
+            </div>
+
+            <!-- Comentários / Atividade -->
+            <div class="space-y-2">
+              <p class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">💬 Comentários & Histórico</p>
+              <div class="flex gap-2">
+                <input type="text" id="new-comment-input" placeholder="Escreva uma atualização ou anotação..."
+                       onkeydown="if(event.key==='Enter'){event.preventDefault(); addCardComment(${card.id});}"
+                       class="flex-1 bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-xs text-white focus:border-orange-500 focus:outline-none" />
+                <button type="button" onclick="addCardComment(${card.id})" class="px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-white">Comentar</button>
+              </div>
+              <div class="space-y-1.5 max-h-32 overflow-y-auto">
+                ${card.comments.map(cm => `
+                  <div class="p-2.5 rounded-xl bg-zinc-900/70 border border-zinc-800 text-xs">
+                    <span class="text-[10px] text-orange-400 font-bold">${cm.date}</span>
+                    <p class="text-zinc-200 mt-0.5">${cm.text}</p>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+
+          <!-- Barra Lateral de Ações (Direita - estilo Trello) -->
+          <div class="space-y-3 bg-zinc-900/60 p-3.5 rounded-xl border border-zinc-800 h-fit">
+            <p class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">⚙️ Ações do Cartão</p>
+
+            <div>
+              <label class="text-[11px] text-zinc-400 block mb-1">Mover para Lista</label>
+              <select onchange="moveKanbanCard(${card.id}, this.value); openTrelloCardDetail(${card.id});"
+                      class="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-2.5 py-1.5 text-xs text-white">
+                ${cols.map(col => `<option value="${col.id}" ${card.col === col.id ? 'selected' : ''}>${col.title}</option>`).join('')}
+              </select>
+            </div>
+
+            <div>
+              <label class="text-[11px] text-zinc-400 block mb-1">📅 Data de Entrega</label>
+              <input type="date" value="${card.due || ''}" onchange="updateCardField(${card.id}, 'due', this.value)"
+                     class="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-2.5 py-1.5 text-xs text-white" />
+            </div>
+
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <label class="text-[11px] text-zinc-400">📎 Anexos (${card.attachments.length})</label>
+                <label class="cursor-pointer text-[11px] font-bold text-orange-400 hover:text-orange-300">
+                  + Anexar
+                  <input type="file" multiple class="hidden" onchange="attachDirectlyToCard(event, ${card.id})" />
+                </label>
+              </div>
+              <div class="space-y-1 max-h-28 overflow-y-auto">
+                ${card.attachments.map((a, idx) => `
+                  <button type="button" onclick="downloadAttachment('kanban', ${card.id}, ${idx})"
+                          class="w-full text-left text-[11px] px-2 py-1 rounded bg-zinc-950 hover:bg-orange-500/20 border border-zinc-800 text-zinc-200 truncate">
+                    📄 ${a.name}
+                  </button>
+                `).join('') || `<p class="text-[10px] text-zinc-500">Sem anexos</p>`}
+              </div>
+            </div>
+
+            <div class="pt-2 border-t border-zinc-800 space-y-2">
+              <button type="button" onclick="openModal('kanban', ${card.id})" class="w-full py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-white">
+                ✏️ Edição Completa
+              </button>
+              <button type="button" onclick="deleteItem('kanban', ${card.id}); closeModal();" class="w-full py-2 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-xs font-bold text-rose-300">
+                🗑️ Excluir Cartão
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+
+      document.getElementById('modal-backdrop').classList.remove('hidden');
+    }
+
+    function toggleCardLabel(cardId, labelId) {
+      const card = state.kanban.find(c => c.id === cardId);
+      if (!card) return;
+      if (!card.labels) card.labels = [];
+      if (card.labels.includes(labelId)) {
+        card.labels = card.labels.filter(l => l !== labelId);
+      } else {
+        card.labels.push(labelId);
+      }
+      saveState();
+      openTrelloCardDetail(cardId);
+    }
+
+    function updateCardField(cardId, field, value) {
+      const card = state.kanban.find(c => c.id === cardId);
+      if (!card) return;
+      card[field] = value;
+      saveState();
+    }
+
+    function addChecklistItem(cardId) {
+      const input = document.getElementById('new-check-input');
+      const text = input?.value.trim();
+      if (!text) return;
+      const card = state.kanban.find(c => c.id === cardId);
+      if (!card) return;
+      if (!card.checklist) card.checklist = [];
+      card.checklist.push({ id: Date.now(), text, done: false });
+      saveState();
+      openTrelloCardDetail(cardId);
+    }
+
+    function toggleChecklistItem(cardId, itemId) {
+      const card = state.kanban.find(c => c.id === cardId);
+      const item = card?.checklist?.find(i => i.id === itemId);
+      if (!item) return;
+      item.done = !item.done;
+      if (item.done) {
+        rewardUser(15, 5, `☑️ Item concluído: ${item.text}`);
+      } else {
+        saveState();
+      }
+      openTrelloCardDetail(cardId);
+    }
+
+    function deleteChecklistItem(cardId, itemId) {
+      const card = state.kanban.find(c => c.id === cardId);
+      if (!card) return;
+      card.checklist = (card.checklist || []).filter(i => i.id !== itemId);
+      saveState();
+      openTrelloCardDetail(cardId);
+    }
+
+    function addCardComment(cardId) {
+      const input = document.getElementById('new-comment-input');
+      const text = input?.value.trim();
+      if (!text) return;
+      const card = state.kanban.find(c => c.id === cardId);
+      if (!card) return;
+      if (!card.comments) card.comments = [];
+      const now = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+      card.comments.unshift({ id: Date.now(), text, date: `Hoje, ${now}` });
+      saveState();
+      openTrelloCardDetail(cardId);
+    }
+
+    async function attachDirectlyToCard(event, cardId) {
+      const card = state.kanban.find(c => c.id === cardId);
+      if (!card) return;
+      const added = await readFilesAsAttachments(event.target.files);
+      if (!card.attachments) card.attachments = [];
+      card.attachments.push(...added);
+      saveState();
+      openTrelloCardDetail(cardId);
+      showToast(`📎 ${added.length} anexo(s) adicionado(s) ao cartão!`);
+    }
+
+    // ==================== AGENDA & PRAZOS ====================
+    function getAllDeadlines() {
+      const list = [];
+      state.agenda.forEach(a => list.push({ title: a.title, date: a.date, time: a.time || '', type: a.category || 'Agenda', days: daysUntil(a.date), id: a.id, source: 'agenda' }));
+      state.kanban.filter(k => k.due && k.col !== 'done').forEach(k => list.push({ title: `[Trello] ${k.title}`, date: k.due, time: '', type: 'Tarefa Kanban', days: daysUntil(k.due) }));
+      state.empenhos.filter(e => e.prazo && e.status !== 'Pago').forEach(e => list.push({ title: `[Entrega] ${e.numero} - ${e.orgao}`, date: e.prazo, time: '', type: 'Empenho/Dispensa', days: daysUntil(e.prazo) }));
+      state.anexos.filter(d => d.validade).forEach(d => list.push({ title: `[Vencimento] ${d.nome}`, date: d.validade, time: '', type: 'Certidão/CND', days: daysUntil(d.validade) }));
+      state.atas.filter(a => a.vigenca).forEach(a => list.push({ title: `[Vigência Ata] ${a.numero} - ${a.orgao}`, date: a.vigenca, time: '', type: 'Ata ARP', days: daysUntil(a.vigenca) }));
+      return list.sort((a, b) => a.days - b.days);
+    }
+
+    function changeMonth(delta) {
+      calDate.setMonth(calDate.getMonth() + delta);
+      renderAgenda();
+    }
+
+    function renderAgenda() {
+      const year = calDate.getFullYear();
+      const month = calDate.getMonth();
+      const monthName = calDate.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+      document.getElementById('calendar-month-label').textContent = monthName;
+
+      const firstDay = new Date(year, month, 1).getDay();
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      const deadlines = getAllDeadlines();
+      const todayStr = new Date().toISOString().split('T')[0];
+
+      let cells = '';
+      for (let i = 0; i < firstDay; i++) {
+        cells += `<div class="h-20 rounded-xl bg-slate-900/30 border border-slate-800/40"></div>`;
+      }
+      for (let day = 1; day <= daysInMonth; day++) {
+        const dStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        const dayEvents = deadlines.filter(ev => ev.date === dStr);
+        const isToday = dStr === todayStr;
+        cells += `
+          <div class="h-20 rounded-xl p-1.5 border ${isToday ? 'border-fuchsia-500 bg-fuchsia-500/10' : 'border-slate-800 bg-slate-900/60'} flex flex-col justify-between overflow-hidden">
+            <span class="text-xs font-extrabold ${isToday ? 'text-fuchsia-300' : 'text-slate-300'}">${day}</span>
+            <div class="space-y-0.5 overflow-y-auto">
+              ${dayEvents.slice(0, 2).map(ev => `<div class="text-[9px] truncate px-1 py-0.5 rounded bg-violet-600/40 text-violet-100 font-semibold" title="${ev.title}">${ev.title}</div>`).join('')}
+              ${dayEvents.length > 2 ? `<div class="text-[9px] text-amber-300 font-bold">+${dayEvents.length - 2} mais</div>` : ''}
+            </div>
+          </div>
+        `;
+      }
+      document.getElementById('calendar-grid').innerHTML = cells;
+
+      const timeline = document.getElementById('agenda-timeline');
+      if (!deadlines.length) {
+        timeline.innerHTML = `<p class="text-xs text-slate-400 text-center py-6">Nenhum prazo agendado ainda.</p>`;
+        return;
+      }
+      timeline.innerHTML = deadlines.map(ev => {
+        const badgeClass = ev.days < 0 ? 'bg-rose-500/20 text-rose-300 border-rose-500/30'
+          : ev.days <= 3 ? 'bg-amber-500/20 text-amber-300 border-amber-500/30'
+          : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30';
+        const dayText = ev.days < 0 ? `Atrasado ${Math.abs(ev.days)}d` : ev.days === 0 ? 'HOJE!' : `Em ${ev.days}d`;
+        return `
+          <div class="p-3 rounded-xl bg-slate-900/80 border border-slate-800 flex items-start justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded border ${badgeClass}">${dayText}</span>
+                <span class="text-[10px] text-slate-400">${ev.date} ${ev.time}</span>
+              </div>
+              <p class="text-xs font-bold text-white mt-1.5">${ev.title}</p>
+              <span class="text-[10px] text-violet-300">${ev.type}</span>
+            </div>
+            ${ev.source === 'agenda' ? `<button onclick="deleteItem('agenda', ${ev.id})" class="text-slate-500 hover:text-rose-400 text-xs">✕</button>` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    // ==================== ATAS, EMPENHOS, CONTRATOS, ANEXOS ====================
+    function renderAtas() {
+      const com = state.atas.filter(a => a.adesao === 'COM');
+      const sem = state.atas.filter(a => a.adesao === 'SEM');
+      document.getElementById('count-atas-com').textContent = com.length;
+      document.getElementById('count-atas-sem').textContent = sem.length;
+
+      const renderCard = (a) => {
+        const vinculados = state.empenhos.filter(e => String(e.ataId) === String(a.id));
+        const totalEmpenhado = vinculados.reduce((acc, e) => acc + Number(e.valor || 0), 0);
+        return `
+          <div class="glass-card rounded-xl p-4">
+            <div class="flex justify-between items-start">
+              <div>
+                <span class="text-xs font-extrabold text-violet-300">${a.numero}</span>
+                <h4 class="text-sm font-bold text-white">${a.orgao}</h4>
+              </div>
+              <button onclick="deleteItem('atas', ${a.id})" class="text-slate-500 hover:text-rose-400 text-xs">✕</button>
+            </div>
+            <p class="text-xs text-slate-400 mt-1">${a.objeto}</p>
+            <div class="mt-3 pt-2.5 border-t border-slate-800 flex flex-wrap justify-between gap-2 text-xs">
+              <span class="text-slate-300">Valor Ata: <b class="text-white">${formatBRL(a.valorTotal)}</b></span>
+              ${a.adesao === 'COM' ? `<span class="text-emerald-300">Saldo Carona (2x): <b>${formatBRL(a.saldoCarona || a.valorTotal * 2)}</b></span>` : `<span class="text-amber-300">Sem Adesão</span>`}
+            </div>
+            <div class="flex items-center justify-between text-[11px] text-slate-400 mt-1.5">
+              <span>Vigência até: <b>${a.vigenca || 'Não informada'}</b></span>
+              <span class="text-sky-300 font-semibold">${vinculados.length} empenho(s) (${formatBRL(totalEmpenhado)})</span>
+            </div>
+          </div>
+        `;
+      };
+
+      document.getElementById('list-atas-com').innerHTML = com.length ? com.map(renderCard).join('') : `<p class="text-xs text-slate-400">Nenhuma ata com adesão cadastrada.</p>`;
+      document.getElementById('list-atas-sem').innerHTML = sem.length ? sem.map(renderCard).join('') : `<p class="text-xs text-slate-400">Nenhuma ata sem adesão cadastrada.</p>`;
+    }
+
+    const EMPENHO_STEPS = ['Recebido', 'Em Separação', 'Faturado', 'Entregue', 'Pago'];
+    function renderEmpenhos() {
+      const container = document.getElementById('list-empenhos');
+      if (!state.empenhos.length) {
+        container.innerHTML = `<p class="text-xs text-slate-400 col-span-full text-center py-8 glass rounded-2xl">Nenhum empenho ou dispensa cadastrado ainda.</p>`;
+        return;
+      }
+      container.innerHTML = state.empenhos.map(e => {
+        const isPaid = e.status === 'Pago';
+        const linkedAta = state.atas.find(a => String(a.id) === String(e.ataId));
+        const atts = e.attachments || [];
+        const attHtml = atts.length ? `
+          <div class="mt-2.5 flex flex-wrap gap-1.5">
+            ${atts.map((a, idx) => `
+              <button type="button" onclick="downloadAttachment('empenhos', ${e.id}, ${idx})"
+                      class="text-[10px] px-2 py-0.5 rounded bg-slate-800/90 hover:bg-emerald-600/30 border border-slate-700 text-emerald-200 truncate max-w-full"
+                      title="Baixar / Abrir ${a.name}">
+                📎 ${a.name}
+              </button>
+            `).join('')}
+          </div>
+        ` : '';
+
+        return `
+          <div class="glass-card rounded-2xl p-4 flex flex-col justify-between">
+            <div>
+              <div class="flex justify-between items-start gap-2">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full ${e.tipo === 'Dispensa' ? 'bg-fuchsia-500/20 text-fuchsia-300' : 'bg-sky-500/20 text-sky-300'}">${e.tipo}</span>
+                  ${linkedAta ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-violet-500/20 text-violet-300 border border-violet-500/30">📜 ${linkedAta.numero}</span>` : ''}
+                </div>
+                <div class="flex items-center gap-2">
+                  <button onclick="openModal('empenho', ${e.id})" class="text-slate-400 hover:text-amber-300 text-xs font-bold" title="Editar empenho e anexos">✎</button>
+                  <button onclick="deleteItem('empenhos', ${e.id})" class="text-slate-500 hover:text-rose-400 text-xs" title="Excluir">✕</button>
+                </div>
+              </div>
+              <h4 class="text-base font-extrabold text-white mt-2">${e.numero}</h4>
+              <p class="text-xs text-slate-400">${e.orgao}</p>
+              <p class="text-lg font-extrabold text-emerald-400 mt-2">${formatBRL(e.valor)}</p>
+              <p class="text-[11px] text-slate-400 mt-1">Prazo entrega: <b>${e.prazo || 'N/D'}</b></p>
+              ${attHtml}
+            </div>
+            <div class="mt-4 pt-3 border-t border-slate-800 flex items-center justify-between">
+              <span class="text-xs font-bold ${isPaid ? 'text-emerald-400' : 'text-amber-300'}">Status: ${e.status}</span>
+              ${!isPaid ? `<button onclick="advanceEmpenho(${e.id})" class="px-3 py-1 rounded-lg bg-violet-600 hover:bg-violet-500 text-xs font-bold text-white">Avançar Etapa ➔</button>` : `<span class="text-xs font-bold text-emerald-400">✔ Concluído</span>`}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function advanceEmpenho(id) {
+      const item = state.empenhos.find(x => x.id === id);
+      if (!item) return;
+      const idx = EMPENHO_STEPS.indexOf(item.status);
+      if (idx < EMPENHO_STEPS.length - 1) {
+        item.status = EMPENHO_STEPS[idx + 1];
+        if (item.status === 'Pago') {
+          rewardUser(150, 60, `💰 Empenho/Dispensa PAGO: ${item.numero}!`, true);
+        } else {
+          rewardUser(30, 15, `🚀 ${item.numero} avançou para: ${item.status}`);
+        }
+      }
+    }
+
+    function renderContratos() {
+      const container = document.getElementById('list-contratos');
+      if (!state.contratos.length) {
+        container.innerHTML = `<p class="text-xs text-slate-400 col-span-full text-center py-8 glass rounded-2xl">Nenhum contrato de comodato ou aluguel cadastrado ainda.</p>`;
+        return;
+      }
+      container.innerHTML = state.contratos.map(c => `
+        <div class="glass-card rounded-2xl p-5">
+          <div class="flex justify-between items-start">
+            <span class="text-xs font-bold px-2.5 py-0.5 rounded-full ${c.tipo === 'Comodato' ? 'bg-amber-500/20 text-amber-300' : 'bg-violet-500/20 text-violet-300'}">${c.tipo}</span>
+            <button onclick="deleteItem('contratos', ${c.id})" class="text-slate-500 hover:text-rose-400 text-xs">✕</button>
+          </div>
+          <h4 class="text-base font-extrabold text-white mt-2">${c.orgao}</h4>
+          <p class="text-xs text-slate-300 mt-1">🖥️ ${c.equipamento}</p>
+          <p class="text-xs text-slate-400 mt-1">📊 Franquia/Insumos: <b>${c.franquia || 'Livre'}</b></p>
+          <div class="mt-3 pt-3 border-t border-slate-800 flex justify-between items-center text-xs">
+            <span class="text-emerald-400 font-extrabold text-sm">${formatBRL(c.valorMensal)}/mês</span>
+            <span class="text-slate-400">Vence: ${c.vencimento || 'N/D'}</span>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderAnexos() {
+      const container = document.getElementById('list-anexos');
+      if (!state.anexos.length) {
+        container.innerHTML = `<p class="text-xs text-slate-400 col-span-full text-center py-8 glass rounded-2xl">Nenhum documento ou CND cadastrado no cofre.</p>`;
+        return;
+      }
+      container.innerHTML = state.anexos.map(d => {
+        const left = daysUntil(d.validade);
+        const statusColor = left < 0 ? 'text-rose-400' : left <= 15 ? 'text-amber-300' : 'text-emerald-400';
+        return `
+          <div class="glass-card rounded-2xl p-4">
+            <div class="flex justify-between items-start">
+              <span class="text-[11px] font-bold px-2 py-0.5 rounded bg-slate-800 text-violet-300">${d.categoria}</span>
+              <button onclick="deleteItem('anexos', ${d.id})" class="text-slate-500 hover:text-rose-400 text-xs">✕</button>
+            </div>
+            <h4 class="text-sm font-extrabold text-white mt-2">${d.nome}</h4>
+            <p class="text-xs text-slate-400 mt-1">📎 ${d.link || 'Arquivo vinculado'}</p>
+            <p class="text-xs font-bold ${statusColor} mt-3">Validade: ${d.validade || 'Indeterminada'} (${left < 0 ? 'VENCIDA!' : left + ' dias'})</p>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // ==================== PASTAS DE EDITAIS & IA ====================
+    async function handleFolderUpload(event) {
+      const files = Array.from(event.target.files || []);
+      if (!files.length) return;
+      showToast(`⏳ Indexando ${files.length} arquivo(s)...`);
+
+      let added = 0;
+      for (const file of files) {
+        const path = file.webkitRelativePath || file.name;
+        const ext = file.name.split('.').pop().toLowerCase();
+        let text = '';
+        try {
+          if (ext === 'pdf' && window.pdfjsLib) {
+            pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+            const buf = await file.arrayBuffer();
+            const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+            for (let p = 1; p <= Math.min(pdf.numPages, 25); p++) {
+              const page = await pdf.getPage(p);
+              const content = await page.getTextContent();
+              text += content.items.map(i => i.str).join(' ') + '\n';
+            }
+          } else if (ext === 'docx' && window.mammoth) {
+            const buf = await file.arrayBuffer();
+            const res = await mammoth.extractRawText({ arrayBuffer: buf });
+            text = res.value || '';
+          } else if ((ext === 'xlsx' || ext === 'xls') && window.XLSX) {
+            const buf = await file.arrayBuffer();
+            const wb = XLSX.read(buf, { type: 'array' });
+            wb.SheetNames.forEach(s => { text += XLSX.utils.sheet_to_txt(wb.Sheets[s]) + '\n'; });
+          } else if (['txt', 'csv', 'md', 'json'].includes(ext)) {
+            text = await file.text();
+          }
+        } catch (err) {
+          text = `[Erro ao extrair texto de ${file.name}]`;
+        }
+
+        state.folderFiles.push({
+          id: Date.now() + Math.random(),
+          name: file.name,
+          path,
+          folder: path.includes('/') ? path.split('/').slice(0, -1).join('/') : 'Raiz',
+          text: text.trim()
+        });
+        added++;
+      }
+
+      rewardUser(added * 25, added * 15, `📂 ${added} arquivo(s) de edital indexados com sucesso!`);
+    }
+
+    function renderFolders() {
+      document.getElementById('indexed-count').textContent = `${state.folderFiles.length} arquivos`;
+      const select = document.getElementById('folder-scope-select');
+      const folders = [...new Set(state.folderFiles.map(f => f.folder))];
+      select.innerHTML = `<option value="ALL">🌐 Conversar com TODA a pasta (${state.folderFiles.length} arq.)</option>` +
+        folders.map(fld => `<option value="FOLDER:${fld}">📁 Pasta: ${fld}</option>`).join('') +
+        state.folderFiles.map(f => `<option value="FILE:${f.id}">📄 Arquivo: ${f.name}</option>`).join('');
+
+      const tree = document.getElementById('folder-tree');
+      if (!state.folderFiles.length) {
+        tree.innerHTML = `<p class="text-slate-400 italic">Nenhuma pasta carregada ainda. Selecione sua pasta de editais acima.</p>`;
+        return;
+      }
+      tree.innerHTML = state.folderFiles.map(f => `
+        <div class="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800 flex items-center justify-between gap-2">
+          <div class="truncate">
+            <p class="font-bold text-white truncate">${f.name}</p>
+            <p class="text-[10px] text-slate-400 truncate">📁 ${f.folder} • ${f.text.length} caracteres</p>
+          </div>
+          <button onclick="removeFolderFile(${f.id})" class="text-slate-500 hover:text-rose-400">✕</button>
+        </div>
+      `).join('');
+    }
+
+    function removeFolderFile(id) {
+      state.folderFiles = state.folderFiles.filter(f => f.id !== id);
+      saveState();
+    }
+
+    function quickPrompt(q) {
+      document.getElementById('ai-question-input').value = q;
+      askFoldersAI();
+    }
+
+    async function askFoldersAI() {
+      const input = document.getElementById('ai-question-input');
+      const question = input.value.trim();
+      if (!question) return;
+      input.value = '';
+
+      const chatBox = document.getElementById('ai-chat-box');
+      chatBox.innerHTML += `<div class="p-3 rounded-2xl bg-violet-600/25 border border-violet-500/30 text-white ml-8"><b>Você:</b> ${question}</div>`;
+
+      const scope = document.getElementById('folder-scope-select').value;
+      let targetFiles = state.folderFiles;
+      if (scope.startsWith('FOLDER:')) targetFiles = state.folderFiles.filter(f => f.folder === scope.replace('FOLDER:', ''));
+      if (scope.startsWith('FILE:')) targetFiles = state.folderFiles.filter(f => String(f.id) === scope.replace('FILE:', ''));
+
+      if (!targetFiles.length) {
+        chatBox.innerHTML += `<div class="p-3 rounded-2xl bg-slate-900 border border-slate-800 text-amber-300 mr-8">⚠️ Nenhum arquivo indexado neste filtro. Conecte sua pasta de editais primeiro!</div>`;
+        chatBox.scrollTop = chatBox.scrollHeight;
+        return;
+      }
+
+      const apiKey = document.getElementById('gemini-api-key').value.trim();
+      const contextText = targetFiles.map(f => `--- ARQUIVO: ${f.path} ---\n${f.text.slice(0, 6000)}`).join('\n\n').slice(0, 28000);
+
+      if (apiKey) {
+        try {
+          const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: `Você é um especialista sênior em licitações públicas (Lei 14.133/2021). Responda de forma objetiva com base nos editais abaixo:\n\n${contextText}\n\nPergunta do usuário: ${question}` }] }]
+            })
+          });
+          const data = await resp.json();
+          const answer = data?.candidates?.[0]?.content?.parts?.[0]?.text || 'Não foi possível obter resposta da API.';
+          chatBox.innerHTML += `<div class="p-3.5 rounded-2xl bg-slate-900 border border-slate-800 text-slate-200 mr-8 whitespace-pre-line"><b>🤖 Gemini IA:</b>\n${answer}</div>`;
+          chatBox.scrollTop = chatBox.scrollHeight;
+          return;
+        } catch (e) {}
+      }
+
+      const terms = question.toLowerCase().split(/\s+/).filter(w => w.length > 3);
+      const matches = [];
+      targetFiles.forEach(f => {
+        const sentences = f.text.split(/[.!?;\n]+/);
+        sentences.forEach(s => {
+          const low = s.toLowerCase();
+          const score = terms.reduce((acc, t) => acc + (low.includes(t) ? 1 : 0), 0);
+          if (score > 0 && s.trim().length > 15) {
+            matches.push({ file: f.name, snippet: s.trim(), score });
+          }
+        });
+      });
+      matches.sort((a, b) => b.score - a.score);
+      const top = matches.slice(0, 4);
+      const reply = top.length
+        ? top.map(m => `📄 <b>${m.file}:</b> "...${m.snippet}..."`).join('<br><br>')
+        : 'Não encontrei trechos exatos com essas palavras-chave nos arquivos selecionados. Tente outros termos ou cole sua Gemini API Key acima para análise semântica completa.';
+
+      chatBox.innerHTML += `<div class="p-3.5 rounded-2xl bg-slate-900 border border-slate-800 text-slate-200 mr-8"><b>🔎 Busca nos Editais:</b><br><br>${reply}</div>`;
+      chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    // ==================== MODAL & CRUD ====================
+    function onAtaSelectChange(selectEl) {
+      const ataId = selectEl.value;
+      if (!ataId) return;
+      const ata = state.atas.find(a => String(a.id) === String(ataId));
+      const orgaoInput = document.querySelector('#modal-form input[name="orgao"]');
+      if (ata && orgaoInput && !orgaoInput.value.trim()) {
+        orgaoInput.value = ata.orgao;
+      }
+    }
+
+    function openModal(type, editId = null) {
+      currentModalType = type;
+      editingItemId = editId;
+      tempAttachments = [];
+
+      const box = document.getElementById('modal-box');
+      box.classList.remove('max-w-2xl');
+      box.classList.add('max-w-lg');
+      document.getElementById('modal-custom-body').classList.add('hidden');
+      const form = document.getElementById('modal-form');
+      form.classList.remove('hidden');
+
+      const title = document.getElementById('modal-title');
+      const inputCls = 'w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-white';
+
+      const attachBlockHtml = (labelText) => `
+        <div class="p-3 rounded-xl bg-zinc-900/70 border border-dashed border-zinc-700 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-zinc-300 font-bold text-xs">${labelText}</span>
+            <label class="cursor-pointer px-2.5 py-1 rounded-lg bg-orange-600/30 hover:bg-orange-600/50 border border-orange-500/40 text-orange-200 text-xs font-bold">
+              + Anexar Arquivo
+              <input type="file" multiple class="hidden" onchange="handleModalFileAttach(event)" />
+            </label>
+          </div>
+          <div id="modal-attachments-list" class="space-y-1.5"></div>
+        </div>
+      `;
+
+      if (type === 'kanban-col') {
+        title.textContent = '📋 Nova Lista / Coluna no Quadro Trello';
+        form.innerHTML = `
+          <div><label class="text-zinc-300 font-bold">Nome da Lista</label><input name="title" required class="${inputCls}" placeholder="Ex: ⚖️ Recurso / Contrarrazões" /></div>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-orange-500 to-amber-600 font-bold text-white">Criar Lista</button>
+        `;
+      } else if (type === 'missao') {
+        title.textContent = '🎯 Nova Missão Diária';
+        form.innerHTML = `
+          <div><label class="text-zinc-300 font-bold">Descrição da Missão</label><input name="title" required class="${inputCls}" placeholder="Ex: Conferir lances no Compras.gov" /></div>
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="text-zinc-300 font-bold">Recompensa XP</label><input name="xp" type="number" value="60" class="${inputCls}" /></div>
+            <div><label class="text-zinc-300 font-bold">PrintCoins</label><input name="coins" type="number" value="25" class="${inputCls}" /></div>
+          </div>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-orange-500 to-amber-600 font-bold text-white">Salvar Missão</button>
+        `;
+      } else if (type === 'kanban') {
+        const existing = editId ? state.kanban.find(k => k.id === editId) : null;
+        if (existing?.attachments) tempAttachments = [...existing.attachments];
+        const cols = getKanbanCols();
+        title.textContent = existing ? '✏️ Editar Cartão do Trello' : '📋 Novo Cartão no Quadro Trello';
+        form.innerHTML = `
+          <div><label class="text-zinc-300 font-bold">Título do Cartão</label><input name="title" required value="${existing ? existing.title.replace(/"/g, '&quot;') : ''}" class="${inputCls}" placeholder="Ex: PE 045/2026 - Pref. Curitiba" /></div>
+          <div><label class="text-zinc-300 font-bold">Detalhes / Descrição</label><textarea name="desc" rows="2" class="${inputCls}" placeholder="Ex: Cotar 3 fornecedores e revisar termo de referência">${existing ? (existing.desc || '') : ''}</textarea></div>
+          <div class="grid grid-cols-3 gap-2">
+            <div><label class="text-zinc-300 font-bold">Lista</label>
+              <select name="col" class="${inputCls}">
+                ${cols.map(c => `<option value="${c.id}" ${existing?.col === c.id ? 'selected' : ''}>${c.title}</option>`).join('')}
+              </select>
+            </div>
+            <div><label class="text-zinc-300 font-bold">Prioridade</label>
+              <select name="priority" class="${inputCls}">
+                <option ${existing?.priority === 'Urgente' ? 'selected' : ''}>Urgente</option>
+                <option ${existing?.priority === 'Alta' ? 'selected' : ''}>Alta</option>
+                <option ${!existing || existing?.priority === 'Média' ? 'selected' : ''}>Média</option>
+              </select>
+            </div>
+            <div><label class="text-zinc-300 font-bold">Prazo</label><input name="due" type="date" value="${existing?.due || ''}" class="${inputCls}" /></div>
+          </div>
+          ${attachBlockHtml('📎 Anexos da Tarefa (Edital, Proposta, Cotação)')}
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-orange-500 to-amber-600 font-bold text-white">
+            ${existing ? 'Salvar Alterações' : 'Adicionar ao Trello'}
+          </button>
+        `;
+      } else if (type === 'agenda') {
+        title.textContent = '📅 Novo Evento / Prazo na Agenda';
+        form.innerHTML = `
+          <div><label class="text-slate-300 font-bold">Evento / Obrigação</label><input name="title" required class="${inputCls}" placeholder="Ex: Sessão Pública PE 088/2026" /></div>
+          <div class="grid grid-cols-3 gap-2">
+            <div><label class="text-slate-300 font-bold">Data</label><input name="date" type="date" required class="${inputCls}" /></div>
+            <div><label class="text-slate-300 font-bold">Horário</label><input name="time" type="time" value="09:00" class="${inputCls}" /></div>
+            <div><label class="text-slate-300 font-bold">Tipo</label>
+              <select name="category" class="${inputCls}">
+                <option>Disputa</option><option>Impugnação</option><option>Entrega</option><option>Recurso</option>
+              </select>
+            </div>
+          </div>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 font-bold text-white">Agendar Compromisso</button>
+        `;
+      } else if (type === 'ata') {
+        title.textContent = '📜 Nova Ata de Registro de Preço';
+        form.innerHTML = `
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="text-slate-300 font-bold">Nº da Ata</label><input name="numero" required class="${inputCls}" placeholder="ARP 012/2026" /></div>
+            <div><label class="text-slate-300 font-bold">Permite Adesão (Carona)?</label>
+              <select name="adesao" class="${inputCls}">
+                <option value="COM">✅ COM Adesão (Carona)</option>
+                <option value="SEM">🔒 SEM Adesão</option>
+              </select>
+            </div>
+          </div>
+          <div><label class="text-slate-300 font-bold">Órgão Gerenciador</label><input name="orgao" required class="${inputCls}" /></div>
+          <div><label class="text-slate-300 font-bold">Objeto</label><input name="objeto" required class="${inputCls}" /></div>
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="text-slate-300 font-bold">Valor Total (R$)</label><input name="valorTotal" type="number" step="0.01" required class="${inputCls}" /></div>
+            <div><label class="text-slate-300 font-bold">Vigência até</label><input name="vigenca" type="date" class="${inputCls}" /></div>
+          </div>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 font-bold text-white">Cadastrar Ata</button>
+        `;
+      } else if (type === 'empenho') {
+        const existing = editId ? state.empenhos.find(e => e.id === editId) : null;
+        if (existing?.attachments) tempAttachments = [...existing.attachments];
+        title.textContent = existing ? '✏️ Editar Empenho / Dispensa' : '🚀 Novo Empenho ou Dispensa';
+
+        const ataOptions = state.atas.map(a =>
+          `<option value="${a.id}" ${String(existing?.ataId) === String(a.id) ? 'selected' : ''}>📜 ${a.numero} — ${a.orgao} (${a.adesao === 'COM' ? 'Com Adesão' : 'Sem Adesão'})</option>`
+        ).join('');
+
+        form.innerHTML = `
+          <div>
+            <label class="text-slate-300 font-bold">Vincular a uma Ata Cadastrada (Opcional)</label>
+            <select name="ataId" onchange="onAtaSelectChange(this)" class="${inputCls}">
+              <option value="">-- Sem vínculo / Compra Direta --</option>
+              ${ataOptions}
+            </select>
+            ${!state.atas.length ? `<p class="text-[10px] text-amber-300 mt-1">💡 Dica: Cadastre suas Atas na aba "Atas (Com/Sem Adesão)" para vinculá-las aqui.</p>` : ''}
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="text-slate-300 font-bold">Tipo</label>
+              <select name="tipo" class="${inputCls}">
+                <option ${existing?.tipo === 'Empenho' ? 'selected' : ''}>Empenho</option>
+                <option ${existing?.tipo === 'Dispensa' ? 'selected' : ''}>Dispensa</option>
+              </select>
+            </div>
+            <div><label class="text-slate-300 font-bold">Número</label><input name="numero" required value="${existing ? existing.numero.replace(/"/g, '&quot;') : ''}" class="${inputCls}" placeholder="NE 2026/105" /></div>
+          </div>
+          <div><label class="text-slate-300 font-bold">Órgão</label><input name="orgao" required value="${existing ? existing.orgao.replace(/"/g, '&quot;') : ''}" class="${inputCls}" /></div>
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="text-slate-300 font-bold">Valor (R$)</label><input name="valor" type="number" step="0.01" required value="${existing ? existing.valor : ''}" class="${inputCls}" /></div>
+            <div><label class="text-slate-300 font-bold">Prazo Entrega</label><input name="prazo" type="date" value="${existing?.prazo || ''}" class="${inputCls}" /></div>
+          </div>
+          ${attachBlockHtml('📎 Anexar Nota de Empenho / Ordem de Fornecimento')}
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 font-bold text-white">
+            ${existing ? 'Salvar Alterações' : 'Salvar Processo'}
+          </button>
+        `;
+      } else if (type === 'contrato') {
+        title.textContent = '🏥 Novo Contrato de Comodato ou Aluguel';
+        form.innerHTML = `
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="text-slate-300 font-bold">Modalidade</label>
+              <select name="tipo" class="${inputCls}"><option>Comodato</option><option>Aluguel</option></select>
+            </div>
+            <div><label class="text-slate-300 font-bold">Receita Mensal (R$)</label><input name="valorMensal" type="number" step="0.01" required class="${inputCls}" /></div>
+          </div>
+          <div><label class="text-slate-300 font-bold">Órgão / Hospital</label><input name="orgao" required class="${inputCls}" /></div>
+          <div><label class="text-slate-300 font-bold">Equipamentos Instalados</label><input name="equipamento" required class="${inputCls}" /></div>
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="text-slate-300 font-bold">Franquia / Insumos</label><input name="franquia" class="${inputCls}" placeholder="Ex: 10.000 testes/mês" /></div>
+            <div><label class="text-slate-300 font-bold">Vencimento</label><input name="vencimento" type="date" class="${inputCls}" /></div>
+          </div>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 font-bold text-white">Cadastrar Contrato</button>
+        `;
+      } else if (type === 'anexo') {
+        title.textContent = '🗂️ Novo Documento / CND no Cofre';
+        form.innerHTML = `
+          <div><label class="text-slate-300 font-bold">Nome do Documento</label><input name="nome" required class="${inputCls}" placeholder="Ex: CND Estadual PR" /></div>
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="text-slate-300 font-bold">Categoria</label>
+              <select name="categoria" class="${inputCls}">
+                <option>Certidão Fiscal</option><option>Qualificação Técnica</option><option>Habilitação Jurídica</option><option>Balanço / Econômico</option>
+              </select>
+            </div>
+            <div><label class="text-slate-300 font-bold">Validade</label><input name="validade" type="date" class="${inputCls}" /></div>
+          </div>
+          <div><label class="text-slate-300 font-bold">Nome / Referência do Arquivo</label><input name="link" class="${inputCls}" placeholder="cnd_estadual.pdf" /></div>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 font-bold text-white">Salvar no Cofre</button>
+        `;
+      }
+
+      document.getElementById('modal-backdrop').classList.remove('hidden');
+      renderTempAttachments();
+    }
+
+    function closeModal() {
+      document.getElementById('modal-backdrop').classList.add('hidden');
+      document.getElementById('modal-custom-body').classList.add('hidden');
+      document.getElementById('modal-form').classList.remove('hidden');
+      editingItemId = null;
+      tempAttachments = [];
+    }
+
+    function handleFormSubmit(event) {
+      event.preventDefault();
+      const fd = new FormData(event.target);
+      const data = Object.fromEntries(fd.entries());
+
+      if (currentModalType === 'kanban-col') {
+        getKanbanCols().push({
+          id: 'col_' + Date.now(),
+          title: data.title,
+          color: 'border-orange-500/50',
+          badge: 'bg-orange-500/20 text-orange-300'
+        });
+        closeModal();
+        saveState();
+        showToast(`📋 Lista "${data.title}" criada no Trello!`);
+        return;
+      } else if (currentModalType === 'missao') {
+        data.id = Date.now();
+        data.xp = Number(data.xp || 50);
+        data.coins = Number(data.coins || 20);
+        data.done = false;
+        state.missions.push(data);
+      } else if (currentModalType === 'kanban') {
+        data.attachments = [...tempAttachments];
+        if (editingItemId) {
+          const idx = state.kanban.findIndex(k => k.id === editingItemId);
+          if (idx !== -1) state.kanban[idx] = { ...state.kanban[idx], ...data };
+          closeModal();
+          saveState();
+          showToast('✏️ Cartão atualizado com sucesso!');
+          return;
+        }
+        data.id = Date.now();
+        data.labels = data.priority === 'Urgente' ? ['urgente'] : [];
+        data.checklist = [];
+        data.comments = [];
+        state.kanban.push(data);
+      } else if (currentModalType === 'agenda') {
+        data.id = Date.now();
+        state.agenda.push(data);
+      } else if (currentModalType === 'ata') {
+        data.id = Date.now();
+        data.valorTotal = Number(data.valorTotal || 0);
+        data.saldoCarona = data.adesao === 'COM' ? data.valorTotal * 2 : 0;
+        state.atas.push(data);
+      } else if (currentModalType === 'empenho') {
+        data.valor = Number(data.valor || 0);
+        data.attachments = [...tempAttachments];
+        if (editingItemId) {
+          const idx = state.empenhos.findIndex(e => e.id === editingItemId);
+          if (idx !== -1) state.empenhos[idx] = { ...state.empenhos[idx], ...data };
+          closeModal();
+          saveState();
+          showToast('✏️ Empenho/Dispensa atualizado!');
+          return;
+        }
+        data.id = Date.now();
+        data.status = 'Recebido';
+        state.empenhos.push(data);
+      } else if (currentModalType === 'contrato') {
+        data.id = Date.now();
+        data.valorMensal = Number(data.valorMensal || 0);
+        state.contratos.push(data);
+      } else if (currentModalType === 'anexo') {
+        data.id = Date.now();
+        state.anexos.push(data);
+      }
+
+      closeModal();
+      rewardUser(40, 20, '✅ Registro adicionado ao seu escritório!');
+    }
+
+    function deleteItem(collection, id) {
+      state[collection] = state[collection].filter(item => item.id !== id);
+      saveState();
+      showToast('🗑️ Item removido.');
+    }
+
+    function renderAll() {
+      renderHeader();
+      renderDashboard();
+      renderKanban();
+      renderAgenda();
+      renderAtas();
+      renderEmpenhos();
+      renderContratos();
+      renderFolders();
+      renderAnexos();
+    }
+
+    renderAll();
+  </script>
+</body>
+</html>

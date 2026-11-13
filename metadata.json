@@ -1,0 +1,6 @@
+{
+  "name": "PrintPress Soluções — Licitações",
+  "description": "Sistema de gestão de licitações públicas, quadro Kanban estilo Trello, agenda de prazos, atas ARP, empenhos, contratos de comodato e aluguel e análise inteligente de editais.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
