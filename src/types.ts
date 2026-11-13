@@ -1,4 +1,5 @@
 export type TabId =
+  | 'home'
   | 'dashboard'
   | 'kanban'
   | 'agenda'
@@ -7,6 +8,13 @@ export type TabId =
   | 'contratos'
   | 'pastas'
   | 'anexos';
+
+export interface LeadInfo {
+  name: string;
+  email: string;
+  phone: string;
+  createdAt: string;
+}
 
 export type ModalType =
   | ''

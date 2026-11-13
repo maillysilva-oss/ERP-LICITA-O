@@ -9,6 +9,13 @@ export interface TabRouteMeta {
 }
 
 export const TAB_ROUTES: Record<TabId, TabRouteMeta> = {
+  home: {
+    id: 'home',
+    slug: 'pagina-inicial',
+    path: '/pagina-inicial',
+    label: 'Página Inicial',
+    aliases: ['pagina-inicial', 'inicio', 'home'],
+  },
   dashboard: {
     id: 'dashboard',
     slug: 'painel-missoes',
@@ -88,7 +95,10 @@ export interface ParsedRoute {
   detailCardId: number | null;
 }
 
-export function parseLocationPath(pathname: string): ParsedRoute {
+export function parseLocationPath(
+  pathname: string,
+  defaultWhenRoot: TabId = 'home'
+): ParsedRoute {
   const rawSegments = pathname
     .split('/')
     .map((s) => s.trim().toLowerCase())
@@ -101,7 +111,7 @@ export function parseLocationPath(pathname: string): ParsedRoute {
   const first = segments[0] || '';
   const second = segments[1] || '';
 
-  let matchedTab: TabId = 'dashboard';
+  let matchedTab: TabId = first ? 'dashboard' : defaultWhenRoot;
   for (const meta of Object.values(TAB_ROUTES)) {
     if (meta.aliases.includes(first)) {
       matchedTab = meta.id;

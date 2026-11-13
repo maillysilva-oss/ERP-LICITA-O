@@ -1,65 +1,139 @@
-export function PrintPressLogo({ className = 'w-9 h-9' }: { className?: string }) {
+import { useId } from 'react';
+
+export function PrintPressLogo({
+  className = 'w-9 h-9',
+}: {
+  className?: string;
+}) {
+  const uid = useId().replace(/:/g, '');
+  const mainGradId = `ppMain-${uid}`;
+  const foldGradId = `ppFold-${uid}`;
+  const ribbonGradId = `ppRibbon-${uid}`;
+
   return (
     <div
       className={`${className} rounded-xl bg-zinc-900 border border-orange-500/30 flex items-center justify-center shrink-0 p-1.5`}
     >
       <svg
-        viewBox="0 0 100 120"
+        viewBox="0 0 120 140"
         className="w-full h-full overflow-visible"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
+        aria-label="Logotipo PrintPress"
       >
         <defs>
           <linearGradient
-            id="ppMainGrad"
-            x1="22"
-            y1="8"
-            x2="88"
-            y2="75"
+            id={mainGradId}
+            x1="34"
+            y1="14"
+            x2="98"
+            y2="86"
+            gradientUnits="userSpaceOnUse"
+          >
+            <stop offset="0%" stopColor="#F99D2B" />
+            <stop offset="55%" stopColor="#F47A20" />
+            <stop offset="100%" stopColor="#EB6519" />
+          </linearGradient>
+
+          <linearGradient
+            id={foldGradId}
+            x1="26"
+            y1="62"
+            x2="54"
+            y2="92"
+            gradientUnits="userSpaceOnUse"
+          >
+            <stop offset="0%" stopColor="#EE701C" />
+            <stop offset="100%" stopColor="#DF5714" />
+          </linearGradient>
+
+          <linearGradient
+            id={ribbonGradId}
+            x1="26"
+            y1="72"
+            x2="63"
+            y2="126"
             gradientUnits="userSpaceOnUse"
           >
             <stop offset="0%" stopColor="#F7941D" />
-            <stop offset="55%" stopColor="#F15A24" />
-            <stop offset="100%" stopColor="#E65100" />
-          </linearGradient>
-          <linearGradient
-            id="ppRibbonGrad"
-            x1="15"
-            y1="55"
-            x2="48"
-            y2="115"
-            gradientUnits="userSpaceOnUse"
-          >
-            <stop offset="0%" stopColor="#D84315" />
-            <stop offset="40%" stopColor="#F57C00" />
-            <stop offset="100%" stopColor="#FFA726" />
+            <stop offset="50%" stopColor="#F2751E" />
+            <stop offset="100%" stopColor="#EB6519" />
           </linearGradient>
         </defs>
 
-        <rect x="27" y="10" width="14" height="14" rx="2" fill="#F7941D" />
-        <rect x="13" y="24" width="14" height="14" rx="2" fill="#F58220" />
-
+        {/* Corpo principal da letra P + quadrado superior esquerdo conectado + dobra traseira */}
         <path
-          d="M41 10 H60 C79 10 92 22.5 92 41 C92 59.5 79 72 60 72 H41 V56 H59 C68.5 56 75 49.8 75 41 C75 32.2 68.5 26 59 26 H41 V10 Z"
-          fill="url(#ppMainGrad)"
+          d="
+            M 51 14
+            H 66
+            C 91 14, 104 28, 104 49
+            C 104 70, 91 84, 66 84
+            H 52
+            C 50 84, 49 85, 49 87
+            V 93
+            C 36 88, 26 78, 26 68
+            C 26 64, 29 62, 34 62
+            H 48
+            V 70
+            C 48 72.5, 49.5 74, 52 74
+            C 54.5 74, 56 72.5, 56 70
+            V 63
+            H 65
+            C 76.5 63, 83 57, 83 48.5
+            C 83 40, 76.5 34, 65 34
+            H 53
+            C 50 34, 48 36, 48 39
+            V 50
+            C 48 52.5, 46.5 54, 44 54
+            H 34
+            C 31.5 54, 30 52.5, 30 50
+            V 38
+            C 30 35.5, 31.5 34, 34 34
+            H 44
+            C 46.5 34, 48 32, 48 29.5
+            V 17
+            C 48 15.2, 49.2 14, 51 14
+            Z
+          "
+          fill={`url(#${mainGradId})`}
         />
 
+        {/* Sombreado sutil na dobra traseira da fita */}
         <path
-          d="M13 55 C13 48.5 18.5 45 26 45 H41 V60 H26 C21 60 17 61.5 15 64.5 C13.5 62 13 58.5 13 55 Z"
-          fill="#E65100"
+          d="
+            M 26 68
+            C 26 64, 29 62, 34 62
+            H 48
+            V 70
+            C 48 72, 48.5 73.5, 49 74
+            V 93
+            C 36 88, 26 78, 26 68
+            Z
+          "
+          fill={`url(#${foldGradId})`}
+          opacity="0.55"
         />
-        <path d="M27 60 H41 V76 L27 69 V60 Z" fill="#D84315" />
 
+        {/* Fita curva frontal inferior (separada por recorte vetorial limpo) */}
         <path
-          d="M13 55 C13 78 27 94 49 95 V114 C23 113 13 91 13 66 V55 Z"
-          fill="url(#ppRibbonGrad)"
+          d="
+            M 26 74
+            C 32 86, 45 94.5, 63 96
+            V 126
+            C 40 125.5, 26 110, 26 91
+            V 74
+            Z
+          "
+          fill={`url(#${ribbonGradId})`}
         />
+
+        {/* Filete sutil de brilho na borda superior da fita frontal */}
         <path
-          d="M13.5 55 C13.5 77 27 93 48.5 94.5"
-          stroke="#FFB74D"
-          strokeWidth="1.4"
+          d="M 26.5 74.5 C 32.5 86, 45 94.2, 62.5 95.8"
+          stroke="#FBB040"
+          strokeWidth="1.2"
           strokeLinecap="round"
-          opacity="0.75"
+          opacity="0.8"
         />
       </svg>
     </div>

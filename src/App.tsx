@@ -5,6 +5,7 @@ import {
   Coins,
   FileCheck2,
   FolderSearch,
+  Home,
   Kanban,
   LayoutDashboard,
   Menu,
@@ -21,6 +22,7 @@ import {
   AppState,
   Attachment,
   EMPENHO_STEPS,
+  LeadInfo,
   LEVEL_TITLES,
   ModalType,
   STORAGE_KEY,
@@ -54,12 +56,25 @@ import {
   parseLocationPath,
   TAB_ROUTES,
 } from './routes';
+import { LandingView } from './components/LandingView';
+
+const LEAD_STORAGE_KEY = 'printpress_lead_v1';
+
+function loadSavedLead(): LeadInfo | null {
+  try {
+    const raw = localStorage.getItem(LEAD_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as LeadInfo) : null;
+  } catch {
+    return null;
+  }
+}
 
 const NAV_ITEMS: Array<{
   id: TabId;
   label: string;
   icon: typeof LayoutDashboard;
 }> = [
+  { id: 'home', label: 'Página Inicial', icon: Home },
   { id: 'dashboard', label: 'Painel & Missões', icon: LayoutDashboard },
   { id: 'kanban', label: 'Quadro Trello', icon: Kanban },
   { id: 'agenda', label: 'Agenda & Prazos', icon: CalendarDays },
@@ -71,8 +86,14 @@ const NAV_ITEMS: Array<{
 ];
 
 export default function App() {
+  const [lead, setLead] = useState<LeadInfo | null>(() => loadSavedLead());
+
   const initialRoute = useMemo(
-    () => parseLocationPath(window.location.pathname),
+    () =>
+      parseLocationPath(
+        window.location.pathname,
+        loadSavedLead() ? 'dashboard' : 'home'
+      ),
     []
   );
 
@@ -120,7 +141,10 @@ export default function App() {
       );
     }
     const handlePopState = () => {
-      const parsed = parseLocationPath(window.location.pathname);
+      const parsed = parseLocationPath(
+        window.location.pathname,
+        loadSavedLead() ? 'dashboard' : 'home'
+      );
       setActiveTab(parsed.tab);
       setModalType(parsed.modalType);
       setEditId(parsed.editId);
@@ -906,7 +930,33 @@ export default function App() {
     }
   };
 
-  const activeNav = NAV_ITEMS.find((n) => n.id === activeTab)!;
+  const handleLeadSubmit = (newLead: LeadInfo) => {
+    try {
+      localStorage.setItem(LEAD_STORAGE_KEY, JSON.stringify(newLead));
+    } catch {
+      // ignore storage failure
+    }
+    setLead(newLead);
+    navigateToTab('dashboard');
+    const firstName = newLead.name.split(' ')[0] || newLead.name;
+    showToast(`Bem-vindo(a), ${firstName}. Acesso liberado ao painel!`);
+  };
+
+  if (activeTab === 'home') {
+    return (
+      <>
+        <LandingView existingLead={lead} onSubmitLead={handleLeadSubmit} />
+        {toastMsg && (
+          <div className="fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl bg-zinc-900 border border-orange-500/40 text-zinc-100 text-xs sm:text-sm font-semibold shadow-2xl">
+            {toastMsg}
+          </div>
+        )}
+      </>
+    );
+  }
+
+  const activeNav =
+    NAV_ITEMS.find((n) => n.id === activeTab) || NAV_ITEMS[1];
   const detailCard = detailCardId
     ? state.kanban.find((c) => c.id === detailCardId) || null
     : null;
