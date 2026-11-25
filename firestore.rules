@@ -203,7 +203,7 @@ service cloud.firestore {
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 240
         && data.path is string && data.path.size() <= 500
         && data.folder is string && data.folder.size() <= 240
-        && data.text is string && data.text.size() <= 20000
+        && data.text is string && data.text.size() <= 120000
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }

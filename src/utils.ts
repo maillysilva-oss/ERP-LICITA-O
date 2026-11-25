@@ -6,6 +6,7 @@ import {
   BRAZIL_STATES,
   DEFAULT_KANBAN_COLS,
   DeadlineEntry,
+  FolderFile,
   STORAGE_KEY,
 } from './types';
 
@@ -219,10 +220,21 @@ export async function extractFileText(file: File): Promise<string> {
         'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
       const buf = await file.arrayBuffer();
       const pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
-      for (let p = 1; p <= Math.min(pdf.numPages, 25); p++) {
+      const maxPages = Math.min(pdf.numPages, 120);
+      for (let p = 1; p <= maxPages; p++) {
         const page = await pdf.getPage(p);
         const content = await page.getTextContent();
-        text += content.items.map((i) => i.str).join(' ') + '\n';
+        const pageText = content.items
+          .map((i) => i.str)
+          .join(' ')
+          .replace(/[ \t]+/g, ' ')
+          .trim();
+        if (pageText) {
+          text += `\n[Página ${p}]\n${pageText}\n`;
+        }
+      }
+      if (pdf.numPages > maxPages) {
+        text += `\n[Aviso: PDF possui ${pdf.numPages} páginas; indexadas as primeiras ${maxPages} páginas.]\n`;
       }
     } else if (ext === 'docx') {
       const buf = await file.arrayBuffer();
@@ -232,7 +244,10 @@ export async function extractFileText(file: File): Promise<string> {
       const buf = await file.arrayBuffer();
       const wb = XLSX.read(buf, { type: 'array' });
       wb.SheetNames.forEach((s) => {
-        text += XLSX.utils.sheet_to_txt(wb.Sheets[s]) + '\n';
+        const sheetTxt = XLSX.utils.sheet_to_txt(wb.Sheets[s]).trim();
+        if (sheetTxt) {
+          text += `\n[Aba: ${s}]\n${sheetTxt}\n`;
+        }
       });
     } else if (['txt', 'csv', 'md', 'json'].includes(ext)) {
       text = await file.text();
@@ -240,7 +255,171 @@ export async function extractFileText(file: File): Promise<string> {
   } catch {
     text = `[Erro ao extrair texto de ${file.name}]`;
   }
-  return text.trim();
+  return text.replace(/\n{3,}/g, '\n\n').trim();
+}
+
+const PT_STOPWORDS = new Set([
+  'para', 'como', 'quais', 'qual', 'onde', 'quando', 'sobre', 'este', 'esta',
+  'esse', 'essa', 'estes', 'estas', 'isso', 'aquilo', 'pelo', 'pela', 'pelos',
+  'pelas', 'entre', 'com', 'sem', 'nos', 'nas', 'dos', 'das', 'uma', 'uns',
+  'umas', 'que', 'por', 'mais', 'menos', 'muito', 'pode', 'podem', 'tem', 'ter',
+  'ser', 'sao', 'foi', 'sera', 'nestes', 'neste', 'nesta', 'edital', 'editais',
+  'arquivo', 'arquivos', 'documento', 'documentos',
+]);
+
+const BIDDING_SYNONYMS: Record<string, string[]> = {
+  carona: ['adesao', 'nao participante', 'orgaos nao participantes', 'arp', 'ata'],
+  adesao: ['carona', 'nao participante', 'ata', 'registro de precos'],
+  prazo: ['dias', 'entrega', 'vigencia', 'validade', 'cronograma', 'execucao'],
+  entrega: ['prazo', 'fornecimento', 'recebimento', 'local', 'almoxarifado', 'frete'],
+  habilitacao: ['atestado', 'capacidade tecnica', 'certidao', 'cnd', 'fgts', 'balanco', 'qualificacao'],
+  atestado: ['capacidade tecnica', 'habilitacao', 'qualificacao tecnica', 'parcela de maior relevancia'],
+  multa: ['penalidade', 'sancao', 'inexecucao', 'atraso', 'advertencia', 'impedimento'],
+  pagamento: ['nota fiscal', 'faturamento', 'liquidacao', 'prazo', 'ordem bancaria'],
+  garantia: ['assistencia tecnica', 'manutencao', 'chamado', 'sla', 'pecas', 'comodato'],
+  amostra: ['prototipo', 'prospecto', 'catalogo', 'laudo', 'teste'],
+  valor: ['preco', 'estimado', 'referencia', 'orcamento', 'global', 'unitario'],
+  comodato: ['locacao', 'aluguel', 'cessao', 'equipamento', 'impressora', 'analisador'],
+};
+
+function normalizeSearchText(str: string): string {
+  return str
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+function expandSearchTerms(question: string): string[] {
+  const rawWords = normalizeSearchText(question)
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w.length >= 3 && !PT_STOPWORDS.has(w));
+  const expanded = new Set<string>(rawWords);
+  rawWords.forEach((w) => {
+    const syns = BIDDING_SYNONYMS[w];
+    if (syns) syns.forEach((s) => expanded.add(s));
+  });
+  return Array.from(expanded);
+}
+
+export function buildSmartEditalContext(
+  files: FolderFile[],
+  question: string,
+  maxChars = 110000
+): string {
+  const fullCombined = files
+    .map((f) => `=== DOCUMENTO: ${f.path || f.name} ===\n${f.text}`)
+    .join('\n\n');
+
+  if (fullCombined.length <= maxChars) {
+    return fullCombined;
+  }
+
+  const terms = expandSearchTerms(question);
+  const chunkSize = 1800;
+  const overlap = 250;
+
+  interface ScoredChunk {
+    fileIndex: number;
+    fileLabel: string;
+    chunkIndex: number;
+    text: string;
+    score: number;
+  }
+
+  const allChunks: ScoredChunk[] = [];
+
+  files.forEach((f, fileIndex) => {
+    const label = f.path || f.name;
+    const content = f.text || '';
+    if (!content) return;
+
+    let pos = 0;
+    let chunkIndex = 0;
+    while (pos < content.length) {
+      const slice = content.slice(pos, pos + chunkSize);
+      const normSlice = normalizeSearchText(slice);
+      let score = chunkIndex === 0 ? 6 : 0; // always favor opening pages (objeto/datas)
+      terms.forEach((t) => {
+        if (normSlice.includes(t)) {
+          score += t.includes(' ') ? 4 : 2;
+        }
+      });
+      allChunks.push({
+        fileIndex,
+        fileLabel: label,
+        chunkIndex,
+        text: slice,
+        score,
+      });
+      if (pos + chunkSize >= content.length) break;
+      pos += chunkSize - overlap;
+      chunkIndex += 1;
+    }
+  });
+
+  // Sort by score descending, pick chunks up to maxChars, then re-sort in document order
+  const ranked = [...allChunks].sort(
+    (a, b) => b.score - a.score || a.fileIndex - b.fileIndex || a.chunkIndex - b.chunkIndex
+  );
+
+  const selected: ScoredChunk[] = [];
+  let usedChars = 0;
+  for (const ch of ranked) {
+    const overhead = 60;
+    if (usedChars + ch.text.length + overhead > maxChars) {
+      if (selected.length > 0) continue;
+    }
+    selected.push(ch);
+    usedChars += ch.text.length + overhead;
+    if (usedChars >= maxChars) break;
+  }
+
+  selected.sort(
+    (a, b) => a.fileIndex - b.fileIndex || a.chunkIndex - b.chunkIndex
+  );
+
+  const grouped = new Map<string, string[]>();
+  selected.forEach((ch) => {
+    const list = grouped.get(ch.fileLabel) || [];
+    list.push(ch.text);
+    grouped.set(ch.fileLabel, list);
+  });
+
+  return Array.from(grouped.entries())
+    .map(([label, parts]) => `=== DOCUMENTO: ${label} ===\n${parts.join('\n[...]\n')}`)
+    .join('\n\n')
+    .slice(0, maxChars);
+}
+
+export function searchEditaisLocally(
+  files: FolderFile[],
+  question: string
+): Array<{ file: string; snippet: string; score: number }> {
+  const terms = expandSearchTerms(question);
+  if (terms.length === 0) return [];
+
+  const matches: Array<{ file: string; snippet: string; score: number }> = [];
+
+  files.forEach((f) => {
+    const blocks = f.text
+      .split(/\n{2,}|(?=\[Página \d+\])/)
+      .flatMap((b) => (b.length > 550 ? b.match(/.{1,420}(?:\s|$)/g) || [b] : [b]));
+
+    blocks.forEach((block) => {
+      const clean = block.replace(/\s+/g, ' ').trim();
+      if (clean.length < 20) return;
+      const norm = normalizeSearchText(clean);
+      const score = terms.reduce(
+        (acc, t) => acc + (norm.includes(t) ? (t.includes(' ') ? 3 : 2) : 0),
+        0
+      );
+      if (score > 0) {
+        matches.push({ file: f.name, snippet: clean.slice(0, 420), score });
+      }
+    });
+  });
+
+  return matches.sort((a, b) => b.score - a.score).slice(0, 5);
 }
 
 export function getAllDeadlines(state: AppState): DeadlineEntry[] {
@@ -306,6 +485,8 @@ export function getAllDeadlines(state: AppState): DeadlineEntry[] {
 export function buildDemoState(current: AppState): AppState {
   return {
     ...current,
+    xp: current.xp > 0 ? current.xp : 680,
+    coins: current.coins > 0 ? current.coins : 240,
     missions: [
       {
         id: 1,
@@ -586,6 +767,62 @@ export function buildDemoState(current: AppState): AppState {
         link: 'atestado_tecnico.pdf',
       },
     ],
-    folderFiles: [],
+    folderFiles: [
+      {
+        id: 701,
+        name: 'Edital_PE_018_2026_Maringa.pdf',
+        path: '2026/05 - PE 018-2026 Pref. Maringá/Edital_PE_018_2026_Maringa.pdf',
+        folder: '2026/05 - PE 018-2026 Pref. Maringá',
+        text: `[Página 1]
+PREFEITURA MUNICIPAL DE MARINGÁ/PR — SECRETARIA DE ADMINISTRAÇÃO
+PREGÃO ELETRÔNICO Nº 018/2026 (SRP) — PROCESSO Nº 1420/2026
+OBJETO: Registro de Preços para eventual aquisição e locação/outsourcing de equipamentos multifuncionais A3/A4, suprimentos originais e analisadores para atendimento às Secretarias Municipais.
+CRITÉRIO DE JULGAMENTO: Menor Preço por Lote. MODO DE DISPUTA: Aberto e Fechado.
+VALOR GLOBAL ESTIMADO: R$ 1.240.000,00. VALIDADE DA PROPOSTA: 60 (sessenta) dias.
+
+[Página 12]
+9. DA HABILITAÇÃO TÉCNICA E DOCUMENTAL
+9.1. Para fins de comprovação da Qualificação Técnica, a licitante vencedora deverá apresentar Atestado(s) de Capacidade Técnica emitido(s) por pessoa jurídica de direito público ou privado comprovando fornecimento ou locação compatível em características e quantidades de pelo menos 30% (trinta por cento) do quantitativo estimado do lote.
+9.2. Certidões obrigatórias: CND Federal/PGFN, CRF FGTS, CNDT Trabalhista, CND Estadual e Municipal, além de Balanço Patrimonial dos 2 últimos exercícios sociais.
+9.3. Amostra / Catálogo: Não será exigida amostra física prévia na fase de lances; o pregoeiro poderá solicitar catálogo técnico oficial do fabricante em até 2 horas via portal.
+
+[Página 18]
+12. PRAZOS DE ENTREGA, INSTALAÇÃO E PAGAMENTO
+12.1. O prazo máximo de entrega dos equipamentos e suprimentos será de 15 (quinze) dias úteis, contados do recebimento da Nota de Empenho ou Ordem de Fornecimento.
+12.2. Para os itens de locação/comodato, a instalação e treinamento deverão ocorrer em até 10 (dez) dias úteis após a entrega, com SLA de atendimento técnico on-site em até 24 horas úteis.
+12.3. O pagamento será efetuado em até 30 (trinta) dias corridos após o atesto definitivo da Nota Fiscal.
+
+[Página 24]
+15. DA ADESÃO À ATA DE REGISTRO DE PREÇOS (CARONA) E PENALIDADES
+15.1. Nos termos do art. 86 da Lei nº 14.133/2021 e do Decreto nº 11.462/2023, a Ata de Registro de Preços poderá ser utilizada por órgãos ou entidades não participantes (adesão/carona), respeitado o limite individual de 50% por órgão aderente e o teto global de 200% (dobro) dos quantitativos registrados.
+15.2. A vigência da Ata será de 12 (doze) meses, prorrogável por igual período desde que comprovado o preço vantajoso.
+15.3. O atraso injustificado na entrega sujeitará a contratada à multa moratória de 0,5% ao dia sobre o valor da parcela em atraso, limitada a 15%, sem prejuízo de impedimento de licitar.`,
+      },
+      {
+        id: 702,
+        name: 'Termo_Referencia_Lote1_Outsourcing.docx',
+        path: '2026/05 - PE 018-2026 Pref. Maringá/Termo_Referencia_Lote1_Outsourcing.docx',
+        folder: '2026/05 - PE 018-2026 Pref. Maringá',
+        text: `TERMO DE REFERÊNCIA — ANEXO I — LOTE 1 (OUTSOURCING E SUPRIMENTOS)
+1. ESPECIFICAÇÕES MÍNIMAS:
+- Multifuncional Laser Monocromática A4/A3: velocidade mínima de 45 ppm, duplex automático, alimentador automático de originais (RADF/DADF) para 100 folhas, resolução 1200x1200 dpi, placa de rede Gigabit Ethernet.
+- Franquia mensal estimada por equipamento: 15.000 páginas/mês com fornecimento integral de toner, cilindro, peças e manutenção preventiva/corretiva (exceto papel).
+2. GARANTIA E ASSISTÊNCIA TÉCNICA:
+- Garantia integral durante toda a vigência contratual (12 meses, renovável até 60 meses conforme Lei 14.133/2021).
+- Substituição obrigatória do equipamento em até 48 horas caso não seja reparado no prazo do SLA.`,
+      },
+      {
+        id: 703,
+        name: 'Minuta_Ata_ARP_042_2026_Londrina.pdf',
+        path: '2026/06 - ARP 042-2026 Londrina/Minuta_Ata_ARP_042_2026_Londrina.pdf',
+        folder: '2026/06 - ARP 042-2026 Londrina',
+        text: `[Página 1]
+MUNICÍPIO DE LONDRINA/PR — ATA DE REGISTRO DE PREÇOS Nº 042/2026
+Objeto: Fornecimento de Analisadores Hematológicos com cessão de equipamentos em comodato e fornecimento contínuo de reagentes.
+Valor Total Registrado: R$ 480.000,00. Saldo disponível para carona (200%): R$ 960.000,00.
+[Página 4]
+Cláusula 5ª — Da Adesão (Carona): Fica expressamente autorizada a adesão por outros entes públicos interessados mediante anuência do órgão gerenciador e aceitação formal da empresa detentora da ata.`,
+      },
+    ],
   };
 }

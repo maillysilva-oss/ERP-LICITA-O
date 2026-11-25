@@ -188,7 +188,7 @@ export function sanitizeFolderFilePayload(item: FolderFile, uid: string) {
     name: cleanStr(item.name, 240, 'arquivo'),
     path: cleanStr(item.path, 500, ''),
     folder: cleanStr(item.folder, 240, 'Raiz'),
-    text: cleanStr(item.text, 20000, ''),
+    text: cleanStr(item.text, 120000, ''),
   };
 }
 

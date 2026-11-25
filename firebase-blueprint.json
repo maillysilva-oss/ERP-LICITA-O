@@ -504,7 +504,7 @@
         },
         "text": {
           "type": "string",
-          "maxLength": 20000
+          "maxLength": 120000
         },
         "createdAt": {
           "type": "string",

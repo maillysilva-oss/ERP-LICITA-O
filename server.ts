@@ -1,62 +1,21 @@
 import express from "express";
 import { createServer as createViteServer } from "vite";
 import path from "path";
-import { fileURLToPath } from "url";
-import { GoogleGenAI } from "@google/genai";
 import dotenv from "dotenv";
+import { runEditalAiQuery } from "./server/editalAi";
 
 dotenv.config();
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
 
 async function startServer() {
   const app = express();
   const PORT = 3000;
 
-  app.use(express.json({ limit: "2mb" }));
+  app.use(express.json({ limit: "4mb" }));
 
   // ==================== GEMINI EDITAL PROXY ====================
   app.post("/api/edital-ai", async (req, res) => {
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey || apiKey === "MY_GEMINI_API_KEY") {
-      return res.json({ available: false });
-    }
-
-    const { question, contextText } = req.body ?? {};
-    if (!question || !contextText) {
-      return res
-        .status(400)
-        .json({ error: "Pergunta e contexto dos editais são obrigatórios." });
-    }
-
-    try {
-      const ai = new GoogleGenAI({
-        apiKey,
-        httpOptions: {
-          headers: {
-            "User-Agent": "aistudio-build",
-          },
-        },
-      });
-
-      const response = await ai.models.generateContent({
-        model: "gemini-4-hydrogen",
-        contents: `Você é um especialista sênior em licitações públicas (Lei 14.133/2021). Responda de forma objetiva e estruturada com base nos editais abaixo:\n\n${String(
-          contextText
-        ).slice(0, 28000)}\n\nPergunta do usuário: ${String(question)}`,
-      });
-
-      return res.json({
-        available: true,
-        answer: response.text || "Não foi possível gerar uma resposta.",
-      });
-    } catch (error) {
-      console.error("Erro na consulta Gemini:", error);
-      return res
-        .status(500)
-        .json({ error: "Falha ao consultar a inteligência artificial." });
-    }
+    const result = await runEditalAiQuery(req.body ?? {});
+    return res.status(result.status).json(result.body);
   });
 
   if (process.env.NODE_ENV !== "production") {

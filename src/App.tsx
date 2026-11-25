@@ -2,8 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, signOut, User } from 'firebase/auth';
 import confetti from 'canvas-confetti';
 import {
+  AlertTriangle,
+  Briefcase,
   CalendarDays,
   Coins,
+  Eye,
   FileCheck2,
   FolderSearch,
   Home,
@@ -12,7 +15,6 @@ import {
   LogOut,
   Menu,
   Printer,
-  RotateCcw,
   ScrollText,
   Sparkles,
   Trash2,
@@ -53,7 +55,6 @@ import {
   sanitizeKanbanCardPayload,
   sanitizeKanbanColPayload,
   sanitizeMissionPayload,
-  seedDemoWorkspaceInFirestore,
   subscribeUserWorkspace,
   updateSubDoc,
   updateWorkspaceSound,
@@ -106,7 +107,26 @@ export default function App() {
     return parsed;
   }, []);
 
-  const [state, setState] = useState<AppState>(() => createDefaultState());
+  const [workspaceMode, setWorkspaceMode] = useState<'workspace' | 'demo'>(
+    'workspace'
+  );
+  const [workspaceState, setWorkspaceState] = useState<AppState>(() =>
+    createDefaultState()
+  );
+  const [demoState, setDemoState] = useState<AppState>(() =>
+    buildDemoState(createDefaultState())
+  );
+  const state = workspaceMode === 'demo' ? demoState : workspaceState;
+  const setState = (updater: AppState | ((prev: AppState) => AppState)) => {
+    if (workspaceMode === 'demo') {
+      setDemoState(updater);
+    } else {
+      setWorkspaceState(updater);
+    }
+  };
+  const activeFirestoreUid =
+    workspaceMode === 'workspace' ? firebaseUser?.uid : undefined;
+
   const [activeTab, setActiveTab] = useState<TabId>(initialRoute.tab);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -117,6 +137,8 @@ export default function App() {
   );
 
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const [isResettingWorkspace, setIsResettingWorkspace] = useState(false);
   const currentUidRef = useRef<string | null>(null);
 
   const syncUrl = (
@@ -194,7 +216,8 @@ export default function App() {
 
       if (!user) {
         setWorkspaceReady(false);
-        setState(createDefaultState());
+        setWorkspaceMode('workspace');
+        setWorkspaceState(createDefaultState());
         setActiveTab('home');
         setModalType('');
         setEditId(null);
@@ -228,7 +251,7 @@ export default function App() {
         unsubWorkspace = subscribeUserWorkspace(
           user.uid,
           (patch) => {
-            setState((prev) => ({
+            setWorkspaceState((prev) => ({
               ...prev,
               ...patch,
               kanbanCols:
@@ -326,7 +349,7 @@ export default function App() {
     updater?: (prev: AppState) => AppState,
     syncStats = true
   ) => {
-    const uid = firebaseUser?.uid;
+    const uid = activeFirestoreUid;
     let computedXp = state.xp + xpGain;
     let computedCoins = state.coins + coinGain;
 
@@ -367,7 +390,7 @@ export default function App() {
   };
 
   const handleToggleSound = () => {
-    const uid = firebaseUser?.uid;
+    const uid = activeFirestoreUid;
     const nextSound = !state.sound;
     setState((prev) => ({ ...prev, sound: nextSound }));
     showToast(
@@ -379,38 +402,57 @@ export default function App() {
   };
 
   const handleLoadDemo = () => {
-    const uid = firebaseUser?.uid;
-    const demoState = buildDemoState(state);
-    const nextXp = state.xp + 50;
-    const nextCoins = state.coins + 25;
-
-    triggerReward(
-      50,
-      25,
-      'Dados de exemplo carregados no Firestore',
-      false,
-      () => demoState,
-      false
+    setModalType('');
+    setEditId(null);
+    setDetailCardId(null);
+    setDemoState(buildDemoState(createDefaultState()));
+    setWorkspaceMode('demo');
+    syncUrl({ tab: activeTab });
+    showToast(
+      'Modo Exemplo ativado — todas as abas preenchidas para visualização sem alterar sua Área de Trabalho.'
     );
-
-    if (uid) {
-      void seedDemoWorkspaceInFirestore(uid, demoState, nextXp, nextCoins).catch(
-        reportAsyncError
-      );
-    }
   };
 
-  const handleResetAll = () => {
-    const uid = firebaseUser?.uid;
-    setState(createDefaultState());
-    showToast('Todos os dados foram zerados.');
-    if (uid) {
-      void resetWorkspaceInFirestore(uid).catch(reportAsyncError);
+  const handleSwitchToWorkspace = () => {
+    setModalType('');
+    setEditId(null);
+    setDetailCardId(null);
+    setWorkspaceMode('workspace');
+    syncUrl({ tab: activeTab });
+    showToast(
+      'Área de Trabalho ativa — seus dados reais estão salvos e sincronizados no Firebase.'
+    );
+  };
+
+  const handleConfirmResetWorkspace = async () => {
+    if (isResettingWorkspace) return;
+    setIsResettingWorkspace(true);
+    try {
+      if (firebaseUser?.uid) {
+        await resetWorkspaceInFirestore(firebaseUser.uid);
+      }
+      setWorkspaceState((prev) => ({
+        ...createDefaultState(),
+        sound: prev.sound,
+      }));
+      setWorkspaceMode('workspace');
+      setModalType('');
+      setEditId(null);
+      setDetailCardId(null);
+      setConfirmResetOpen(false);
+      syncUrl({ tab: activeTab });
+      showToast(
+        'Área de Trabalho zerada com sucesso. Tudo limpo para começar do zero!'
+      );
+    } catch (error) {
+      reportAsyncError(error);
+    } finally {
+      setIsResettingWorkspace(false);
     }
   };
 
   const handleToggleMission = (id: number) => {
-    const uid = firebaseUser?.uid;
+    const uid = activeFirestoreUid;
     const target = state.missions.find((m) => m.id === id);
     if (!target) return;
     const becomingDone = !target.done;
@@ -444,7 +486,7 @@ export default function App() {
   };
 
   const handleRedeemReward = (name: string, cost: number) => {
-    const uid = firebaseUser?.uid;
+    const uid = activeFirestoreUid;
     if (state.coins < cost) {
       showToast(
         `Você precisa de ${cost} PrintCoins para resgatar "${name}".`
@@ -474,7 +516,7 @@ export default function App() {
       | 'anexos',
     id: number
   ) => {
-    const uid = firebaseUser?.uid;
+    const uid = activeFirestoreUid;
     setState((prev) => ({
       ...prev,
       [collection]: (prev[collection] as Array<{ id: number }>).filter(
@@ -489,7 +531,7 @@ export default function App() {
 
   // ==================== KANBAN ACTIONS ====================
   const handleQuickAddCard = (colId: string, title: string) => {
-    const uid = firebaseUser?.uid;
+    const uid = activeFirestoreUid;
     const newId = Date.now();
     const newCard = {
       id: newId,
@@ -521,7 +563,7 @@ export default function App() {
   };
 
   const handleDeleteKanbanCol = (colId: string) => {
-    const uid = firebaseUser?.uid;
+    const uid = activeFirestoreUid;
     const affectedCards = state.kanban.filter((card) => card.col === colId);
 
     setState((prev) => ({
@@ -544,7 +586,7 @@ export default function App() {
   };
 
   const handleMoveKanbanCard = (cardId: number, targetCol: string) => {
-    const uid = firebaseUser?.uid;
+    const uid = activeFirestoreUid;
     const card = state.kanban.find((c) => c.id === cardId);
     if (!card || card.col === targetCol) return;
     const wasDone = card.col === 'done';
@@ -595,7 +637,7 @@ export default function App() {
   };
 
   const handleToggleCardLabel = (cardId: number, labelId: string) => {
-    const uid = firebaseUser?.uid;
+    const uid = activeFirestoreUid;
     const target = state.kanban.find((c) => c.id === cardId);
     if (!target) return;
     const current = target.labels || [];
@@ -626,7 +668,7 @@ export default function App() {
     field: 'title' | 'desc' | 'due' | 'priority',
     value: string
   ) => {
-    const uid = firebaseUser?.uid;
+    const uid = activeFirestoreUid;
     const target = state.kanban.find((c) => c.id === cardId);
     if (!target) return;
 
@@ -645,7 +687,7 @@ export default function App() {
   };
 
   const handleAddChecklistItem = (cardId: number, text: string) => {
-    const uid = firebaseUser?.uid;
+    const uid = activeFirestoreUid;
     const target = state.kanban.find((c) => c.id === cardId);
     if (!target) return;
     const nextChecklist = [
@@ -668,7 +710,7 @@ export default function App() {
   };
 
   const handleLoadDefaultChecklist = (cardId: number) => {
-    const uid = firebaseUser?.uid;
+    const uid = activeFirestoreUid;
     const target = state.kanban.find((c) => c.id === cardId);
     if (!target) return;
     const base = Date.now();
@@ -706,7 +748,7 @@ export default function App() {
   };
 
   const handleToggleChecklistItem = (cardId: number, itemId: number) => {
-    const uid = firebaseUser?.uid;
+    const uid = activeFirestoreUid;
     const card = state.kanban.find((c) => c.id === cardId);
     const item = card?.checklist?.find((i) => i.id === itemId);
     if (!card || !item) return;
@@ -743,7 +785,7 @@ export default function App() {
   };
 
   const handleDeleteChecklistItem = (cardId: number, itemId: number) => {
-    const uid = firebaseUser?.uid;
+    const uid = activeFirestoreUid;
     const card = state.kanban.find((c) => c.id === cardId);
     if (!card) return;
     const nextChecklist = (card.checklist || []).filter((i) => i.id !== itemId);
@@ -767,7 +809,7 @@ export default function App() {
   };
 
   const handleAddCardComment = (cardId: number, text: string) => {
-    const uid = firebaseUser?.uid;
+    const uid = activeFirestoreUid;
     const card = state.kanban.find((c) => c.id === cardId);
     if (!card) return;
     const now = new Date().toLocaleTimeString('pt-BR', {
@@ -798,7 +840,7 @@ export default function App() {
   };
 
   const handleDeleteCardComment = (cardId: number, commentId: number) => {
-    const uid = firebaseUser?.uid;
+    const uid = activeFirestoreUid;
     const card = state.kanban.find((c) => c.id === cardId);
     if (!card) return;
     const nextComments = (card.comments || []).filter(
@@ -824,7 +866,7 @@ export default function App() {
   };
 
   const handleAttachToCard = async (cardId: number, files: FileList | null) => {
-    const uid = firebaseUser?.uid;
+    const uid = activeFirestoreUid;
     const card = state.kanban.find((c) => c.id === cardId);
     const added = await readFilesAsAttachments(files);
     if (!added.length || !card) return;
@@ -850,7 +892,7 @@ export default function App() {
   };
 
   const handleDeleteCardAttachment = (cardId: number, attIdx: number) => {
-    const uid = firebaseUser?.uid;
+    const uid = activeFirestoreUid;
     const card = state.kanban.find((c) => c.id === cardId);
     if (!card) return;
     const nextAttachments = (card.attachments || []).filter(
@@ -897,7 +939,7 @@ export default function App() {
 
   // ==================== EMPENHO STEP ====================
   const handleAdvanceEmpenho = (id: number) => {
-    const uid = firebaseUser?.uid;
+    const uid = activeFirestoreUid;
     const item = state.empenhos.find((e) => e.id === id);
     if (!item) return;
     const idx = EMPENHO_STEPS.indexOf(item.status);
@@ -941,7 +983,7 @@ export default function App() {
 
   // ==================== FOLDER UPLOAD ====================
   const handleFolderUpload = async (fileList: FileList | null) => {
-    const uid = firebaseUser?.uid;
+    const uid = activeFirestoreUid;
     const files = Array.from(fileList || []);
     if (!files.length) return;
     showToast(`Indexando ${files.length} arquivo(s)...`);
@@ -960,7 +1002,7 @@ export default function App() {
           folder: relPath.includes('/')
             ? relPath.split('/').slice(0, -1).join('/')
             : 'Raiz',
-          text: text.slice(0, 15000),
+          text: text.slice(0, 120000),
         };
       })
     );
@@ -998,7 +1040,7 @@ export default function App() {
     currentEditId: number | null,
     kanbanExtras?: KanbanFormExtras
   ) => {
-    const uid = firebaseUser?.uid;
+    const uid = activeFirestoreUid;
     setModalType('');
     setEditId(null);
     syncUrl({ tab: activeTab });
@@ -1305,7 +1347,8 @@ export default function App() {
   const handleLogout = async () => {
     try {
       await signOut(auth);
-      setState(createDefaultState());
+      setWorkspaceMode('workspace');
+      setWorkspaceState(createDefaultState());
       navigateToTab('home');
       showToast('Sessão encerrada com sucesso.');
     } catch {
@@ -1527,27 +1570,75 @@ export default function App() {
             </button>
 
             <button
-              onClick={handleLoadDemo}
-              data-slug="carregar-exemplo"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              onClick={handleSwitchToWorkspace}
+              data-slug="area-de-trabalho"
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                workspaceMode === 'workspace'
+                  ? 'bg-orange-500 text-zinc-950 border-orange-500'
+                  : 'bg-[#121215] hover:bg-zinc-800 border-zinc-700 text-zinc-200'
+              }`}
+              title="Usar seus dados reais salvos na Área de Trabalho"
             >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Carregar Exemplo</span>
+              <Briefcase className="w-3.5 h-3.5" />
+              <span>Área de Trabalho</span>
             </button>
 
+            {workspaceMode === 'workspace' && (
+              <button
+                type="button"
+                onClick={() => setConfirmResetOpen(true)}
+                data-slug="zerar-area"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-xs font-semibold text-rose-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                title="Limpar todos os dados da sua Área de Trabalho para começar do zero"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Zerar Área</span>
+              </button>
+            )}
+
             <button
-              onClick={handleResetAll}
-              data-slug="zerar-tudo"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-300 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              onClick={handleLoadDemo}
+              data-slug="carregar-exemplo"
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                workspaceMode === 'demo'
+                  ? 'bg-emerald-500 text-zinc-950 border-emerald-500'
+                  : 'bg-emerald-500/10 hover:bg-emerald-500/20 border-emerald-500/30 text-emerald-300'
+              }`}
+              title="Visualizar todas as abas preenchidas com dados de exemplo sem alterar sua Área de Trabalho"
             >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Zerar Tudo</span>
+              <Eye className="w-3.5 h-3.5" />
+              <span>Carregar Exemplo</span>
             </button>
           </div>
         </header>
 
         {/* Active View Canvas */}
         <main className="flex-1 max-w-[1400px] w-full mx-auto px-4 lg:px-8 py-6">
+          {workspaceMode === 'demo' && (
+            <div className="mb-5 px-4 py-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 text-xs sm:text-sm text-emerald-200">
+                <Eye className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>
+                  <strong className="font-bold text-emerald-100">
+                    Modo Exemplo:
+                  </strong>{' '}
+                  todas as abas estão preenchidas para visualização. Sua{' '}
+                  <strong className="font-semibold text-white">
+                    Área de Trabalho
+                  </strong>{' '}
+                  real continua salva e intacta.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleSwitchToWorkspace}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-orange-500 hover:bg-orange-400 text-xs font-bold text-zinc-950 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Briefcase className="w-3.5 h-3.5" />
+                Voltar para Área de Trabalho
+              </button>
+            </div>
+          )}
           {activeTab === 'dashboard' && (
             <DashboardView
               state={state}
@@ -1617,7 +1708,7 @@ export default function App() {
                   ...prev,
                   folderFiles: prev.folderFiles.filter((f) => f.id !== id),
                 }));
-                const uid = firebaseUser?.uid;
+                const uid = activeFirestoreUid;
                 if (uid) {
                   void deleteSubDoc(uid, 'folderFiles', String(id)).catch(
                     reportAsyncError
@@ -1674,6 +1765,69 @@ export default function App() {
           }
           onDeleteCard={(cardId) => handleDeleteItem('kanban', cardId)}
         />
+      )}
+
+      {/* Workspace Reset Confirmation Modal */}
+      {confirmResetOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs"
+          onClick={() => {
+            if (!isResettingWorkspace) setConfirmResetOpen(false);
+          }}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-[#121215] border border-zinc-800 shadow-2xl p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5 text-rose-400" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-base font-bold text-zinc-100">
+                  Zerar Área de Trabalho?
+                </h2>
+                <p className="text-xs text-zinc-400 mt-1 leading-relaxed">
+                  Esta ação remove permanentemente todos os registros salvos na
+                  sua <strong className="text-zinc-200">Área de Trabalho</strong>{' '}
+                  no Firebase (Missões, Cartões do Trello, Agenda, Atas,
+                  Empenhos, Contratos, Editais indexados, Cofre CNDs e
+                  XP/PrintCoins).
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-xl bg-zinc-900/70 border border-zinc-800 px-3.5 py-2.5 text-[11px] text-zinc-400 leading-relaxed">
+              As 4 colunas padrão do Trello serão mantidas vazias para você
+              começar do zero. O botão{' '}
+              <strong className="text-emerald-300">Carregar Exemplo</strong>{' '}
+              continua funcionando normalmente sem alterar sua conta.
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={isResettingWorkspace}
+                onClick={() => setConfirmResetOpen(false)}
+                className="px-4 py-2 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-semibold text-zinc-300 transition-colors disabled:opacity-50 cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={isResettingWorkspace}
+                onClick={() => void handleConfirmResetWorkspace()}
+                data-slug="confirmar-zerar-area"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs font-bold text-white transition-colors disabled:opacity-60 cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                {isResettingWorkspace
+                  ? 'Zerando Área de Trabalho...'
+                  : 'Sim, zerar Área de Trabalho'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Toast Notification */}
