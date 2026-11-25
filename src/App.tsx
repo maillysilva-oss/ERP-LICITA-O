@@ -28,6 +28,7 @@ import {
   Attachment,
   EMPENHO_STEPS,
   EmpresaId,
+  KanbanCard,
   ModalType,
   TabId,
 } from './types';
@@ -61,6 +62,11 @@ import {
   updateSubDoc,
   updateWorkspaceSound,
 } from './services/firestoreSync';
+import {
+  callTrelloApi,
+  reconcileWithTrello,
+  TrelloStatusState,
+} from './services/trelloClientSync';
 import { PrintPressLogo } from './components/PrintPressLogo';
 import { DashboardView } from './components/DashboardView';
 import { KanbanView } from './components/KanbanView';
@@ -153,6 +159,17 @@ export default function App() {
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [isResettingWorkspace, setIsResettingWorkspace] = useState(false);
   const currentUidRef = useRef<string | null>(null);
+  const [trelloStatus, setTrelloStatus] = useState<TrelloStatusState | null>(
+    null
+  );
+  const workspaceStateRef = useRef(workspaceState);
+  workspaceStateRef.current = workspaceState;
+  const workspaceModeRef = useRef(workspaceMode);
+  workspaceModeRef.current = workspaceMode;
+  const trelloSyncingRef = useRef(false);
+  const trelloConnectedRef = useRef(false);
+  const lastOutboundAtRef = useRef(0);
+  const outboundCardTimersRef = useRef<Record<number, number>>({});
 
   useEffect(() => {
     document.documentElement.classList.toggle('light', theme === 'light');
@@ -319,6 +336,311 @@ export default function App() {
       window.removeEventListener('popstate', handlePopState);
     };
   }, []);
+
+  const syncTrelloNow = async (silent = false) => {
+    const uid = currentUidRef.current;
+    if (!uid || !workspaceReady || workspaceModeRef.current !== 'workspace') {
+      return;
+    }
+    if (trelloSyncingRef.current) return;
+    if (silent && Date.now() - lastOutboundAtRef.current < 3000) return;
+
+    trelloSyncingRef.current = true;
+    setTrelloStatus((prev) => ({
+      ...(prev || { configured: false, connected: false }),
+      syncing: true,
+    }));
+
+    try {
+      const snapshot = workspaceStateRef.current;
+      const res = await reconcileWithTrello(
+        snapshot.kanbanCols,
+        snapshot.kanban
+      );
+      if (!res) return;
+
+      trelloConnectedRef.current = res.status.connected;
+      setTrelloStatus({ ...res.status, syncing: false });
+
+      if (!res.status.connected) {
+        if (!silent) {
+          if (!res.status.configured) {
+            showToast(
+              'Configure TRELLO_API_KEY, TRELLO_TOKEN e TRELLO_BOARD_ID na Vercel para ativar a conexão automática.'
+            );
+          } else if (res.status.error) {
+            showToast(res.status.error);
+          }
+        }
+        return;
+      }
+
+      if (res.changed) {
+        for (const delColId of res.colsToDeleteIds) {
+          await deleteSubDoc(uid, 'kanbanCols', delColId).catch(() => undefined);
+        }
+        for (const item of res.colsToCreate) {
+          const payload = sanitizeKanbanColPayload(item.col, item.order, uid);
+          await createSubDoc(uid, 'kanbanCols', payload.id, payload).catch(
+            () => undefined
+          );
+        }
+        for (const item of res.colsToUpdate) {
+          const payload = sanitizeKanbanColPayload(item.col, item.order, uid);
+          await updateSubDoc(uid, 'kanbanCols', payload.id, {
+            title: payload.title,
+            order: payload.order,
+            ...(payload.trelloListId
+              ? { trelloListId: payload.trelloListId }
+              : {}),
+          }).catch(() => undefined);
+        }
+
+        for (const delCardId of res.cardIdsToDelete) {
+          await deleteSubDoc(uid, 'kanban', String(delCardId)).catch(
+            () => undefined
+          );
+        }
+        for (const newCard of res.cardsToCreate) {
+          const payload = sanitizeKanbanCardPayload(newCard, uid);
+          await createSubDoc(uid, 'kanban', String(payload.id), payload).catch(
+            () => undefined
+          );
+        }
+        for (const updCard of res.cardsToUpdate) {
+          const payload = sanitizeKanbanCardPayload(updCard, uid);
+          await updateSubDoc(uid, 'kanban', String(payload.id), {
+            title: payload.title,
+            desc: payload.desc,
+            col: payload.col,
+            priority: payload.priority,
+            labels: payload.labels,
+            checklist: payload.checklist,
+            comments: payload.comments,
+            due: payload.due,
+            empresa: payload.empresa,
+            ...(payload.trelloCardId
+              ? { trelloCardId: payload.trelloCardId }
+              : {}),
+            ...(payload.trelloUrl ? { trelloUrl: payload.trelloUrl } : {}),
+            ...(payload.trelloLastSync
+              ? { trelloLastSync: payload.trelloLastSync }
+              : {}),
+            attachments: payload.attachments,
+          }).catch(() => undefined);
+        }
+
+        setWorkspaceState((prev) => {
+          const deleteSet = new Set(res.cardIdsToDelete);
+          const updateMap = new Map(res.cardsToUpdate.map((c) => [c.id, c]));
+          const existingIds = new Set(prev.kanban.map((c) => c.id));
+          const mergedCards = prev.kanban
+            .filter((c) => !deleteSet.has(c.id))
+            .map((c) => updateMap.get(c.id) || c);
+          res.cardsToCreate.forEach((c) => {
+            if (!existingIds.has(c.id)) mergedCards.push(c);
+          });
+          return {
+            ...prev,
+            kanbanCols: res.nextCols,
+            kanban: mergedCards,
+          };
+        });
+      }
+
+      // Push local cards that do not exist on Trello yet
+      for (const item of res.localCardsToPush) {
+        try {
+          const pushed = await callTrelloApi<{
+            ok?: boolean;
+            trelloCardId?: string;
+            trelloUrl?: string;
+            trelloLastSync?: string;
+          }>({
+            action: 'upsertCard',
+            idList: item.trelloListId,
+            card: item.card,
+          });
+          if (pushed?.trelloCardId) {
+            await updateSubDoc(uid, 'kanban', String(item.card.id), {
+              trelloCardId: pushed.trelloCardId,
+              trelloUrl: pushed.trelloUrl || '',
+              trelloLastSync:
+                pushed.trelloLastSync || new Date().toISOString(),
+            }).catch(() => undefined);
+            setWorkspaceState((prev) => ({
+              ...prev,
+              kanban: prev.kanban.map((c) =>
+                c.id === item.card.id
+                  ? {
+                      ...c,
+                      trelloCardId: pushed.trelloCardId,
+                      trelloUrl: pushed.trelloUrl || '',
+                      trelloLastSync:
+                        pushed.trelloLastSync || new Date().toISOString(),
+                    }
+                  : c
+              ),
+            }));
+          }
+        } catch {
+          // continue pushing remaining cards
+        }
+      }
+
+      if (!silent) {
+        if (res.changed || res.localCardsToPush.length > 0) {
+          showToast(
+            `Sincronizado com o Trello oficial (${res.status.boardName || 'PRINTPRESS'}).`
+          );
+        } else {
+          showToast('Quadro já está sincronizado com o Trello oficial.');
+        }
+      }
+    } catch (err) {
+      setTrelloStatus((prev) => ({
+        ...(prev || { configured: true, connected: false }),
+        syncing: false,
+      }));
+      if (!silent) {
+        console.error(err);
+        showToast('Não foi possível sincronizar com o Trello agora.');
+      }
+    } finally {
+      trelloSyncingRef.current = false;
+    }
+  };
+
+  useEffect(() => {
+    if (!firebaseUser || !workspaceReady || workspaceMode !== 'workspace') {
+      return;
+    }
+
+    void syncTrelloNow(true);
+
+    const intervalId = window.setInterval(() => {
+      if (!document.hidden) {
+        void syncTrelloNow(true);
+      }
+    }, 15000);
+
+    const handleFocusOrVisibility = () => {
+      if (!document.hidden) {
+        void syncTrelloNow(true);
+      }
+    };
+
+    window.addEventListener('focus', handleFocusOrVisibility);
+    document.addEventListener('visibilitychange', handleFocusOrVisibility);
+
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', handleFocusOrVisibility);
+      document.removeEventListener('visibilitychange', handleFocusOrVisibility);
+    };
+  }, [firebaseUser?.uid, workspaceReady, workspaceMode]);
+
+  useEffect(() => {
+    if (
+      activeTab === 'kanban' &&
+      firebaseUser &&
+      workspaceReady &&
+      workspaceMode === 'workspace'
+    ) {
+      void syncTrelloNow(true);
+    }
+  }, [activeTab, firebaseUser?.uid, workspaceReady, workspaceMode]);
+
+  const ensureColTrelloListId = async (
+    colId: string,
+    uid: string
+  ): Promise<string | null> => {
+    const idx = workspaceStateRef.current.kanbanCols.findIndex(
+      (c) => c.id === colId
+    );
+    if (idx < 0) return null;
+    const col = workspaceStateRef.current.kanbanCols[idx];
+    if (col.trelloListId) return col.trelloListId;
+
+    const res = await callTrelloApi<{
+      ok?: boolean;
+      trelloListId?: string;
+    }>({
+      action: 'upsertList',
+      title: col.title,
+    });
+    if (!res?.trelloListId) return null;
+
+    await updateSubDoc(uid, 'kanbanCols', col.id, {
+      trelloListId: res.trelloListId,
+    }).catch(() => undefined);
+
+    setWorkspaceState((prev) => ({
+      ...prev,
+      kanbanCols: prev.kanbanCols.map((c) =>
+        c.id === col.id ? { ...c, trelloListId: res.trelloListId } : c
+      ),
+    }));
+    return res.trelloListId;
+  };
+
+  const pushCardToTrello = async (card: KanbanCard, uid: string) => {
+    if (!trelloConnectedRef.current || workspaceModeRef.current !== 'workspace') {
+      return;
+    }
+    lastOutboundAtRef.current = Date.now();
+    try {
+      const idList = await ensureColTrelloListId(card.col, uid);
+      if (!idList) return;
+      const res = await callTrelloApi<{
+        ok?: boolean;
+        trelloCardId?: string;
+        trelloUrl?: string;
+        trelloLastSync?: string;
+      }>({
+        action: 'upsertCard',
+        idList,
+        card,
+      });
+      if (res?.trelloCardId) {
+        const lastSync = res.trelloLastSync || new Date().toISOString();
+        const url = res.trelloUrl || card.trelloUrl || '';
+        await updateSubDoc(uid, 'kanban', String(card.id), {
+          trelloCardId: res.trelloCardId,
+          trelloUrl: url,
+          trelloLastSync: lastSync,
+        }).catch(() => undefined);
+        setWorkspaceState((prev) => ({
+          ...prev,
+          kanban: prev.kanban.map((c) =>
+            c.id === card.id
+              ? {
+                  ...c,
+                  trelloCardId: res.trelloCardId,
+                  trelloUrl: url,
+                  trelloLastSync: lastSync,
+                }
+              : c
+          ),
+        }));
+      }
+    } catch {
+      // background Trello push failure is non-blocking; next sync reconciles
+    }
+  };
+
+  const scheduleCardPushToTrello = (card: KanbanCard, uid: string) => {
+    if (!trelloConnectedRef.current || workspaceModeRef.current !== 'workspace') {
+      return;
+    }
+    lastOutboundAtRef.current = Date.now();
+    const prevTimer = outboundCardTimersRef.current[card.id];
+    if (prevTimer) window.clearTimeout(prevTimer);
+    outboundCardTimersRef.current[card.id] = window.setTimeout(() => {
+      delete outboundCardTimersRef.current[card.id];
+      void pushCardToTrello(card, uid);
+    }, 650);
+  };
 
   const navigateToTab = (tab: TabId) => {
     setActiveTab(tab);
@@ -506,6 +828,11 @@ export default function App() {
     id: number
   ) => {
     const uid = activeFirestoreUid;
+    const kanbanTarget =
+      collection === 'kanban'
+        ? state.kanban.find((item) => item.id === id)
+        : undefined;
+
     setState((prev) => ({
       ...prev,
       [collection]: (prev[collection] as Array<{ id: number }>).filter(
@@ -515,6 +842,17 @@ export default function App() {
     showToast('Item removido.');
     if (uid) {
       void deleteSubDoc(uid, collection, String(id)).catch(reportAsyncError);
+      if (
+        kanbanTarget?.trelloCardId &&
+        trelloConnectedRef.current &&
+        workspaceMode === 'workspace'
+      ) {
+        lastOutboundAtRef.current = Date.now();
+        void callTrelloApi({
+          action: 'archiveCard',
+          trelloCardId: kanbanTarget.trelloCardId,
+        }).catch(() => undefined);
+      }
     }
   };
 
@@ -552,12 +890,17 @@ export default function App() {
         'kanban',
         String(newId),
         sanitizeKanbanCardPayload(newCard, uid)
-      ).catch(reportAsyncError);
+      )
+        .then(() => {
+          void pushCardToTrello(newCard, uid);
+        })
+        .catch(reportAsyncError);
     }
   };
 
   const handleDeleteKanbanCol = (colId: string) => {
     const uid = activeFirestoreUid;
+    const targetCol = state.kanbanCols.find((c) => c.id === colId);
     const affectedCards = state.kanban.filter((card) => card.col === colId);
 
     setState((prev) => ({
@@ -576,6 +919,29 @@ export default function App() {
           col: 'backlog',
         }).catch(reportAsyncError);
       });
+      if (trelloConnectedRef.current && workspaceMode === 'workspace') {
+        lastOutboundAtRef.current = Date.now();
+        void (async () => {
+          const fallbackListId = await ensureColTrelloListId('backlog', uid);
+          if (fallbackListId) {
+            for (const card of affectedCards) {
+              if (card.trelloCardId) {
+                await callTrelloApi({
+                  action: 'moveCard',
+                  trelloCardId: card.trelloCardId,
+                  idList: fallbackListId,
+                }).catch(() => undefined);
+              }
+            }
+          }
+          if (targetCol?.trelloListId) {
+            await callTrelloApi({
+              action: 'archiveList',
+              trelloListId: targetCol.trelloListId,
+            }).catch(() => undefined);
+          }
+        })();
+      }
     }
   };
 
@@ -618,6 +984,32 @@ export default function App() {
       void updateSubDoc(uid, 'kanban', String(cardId), {
         col: targetCol,
       }).catch(reportAsyncError);
+
+      if (trelloConnectedRef.current && workspaceMode === 'workspace') {
+        lastOutboundAtRef.current = Date.now();
+        const updatedCard = { ...card, col: targetCol };
+        if (card.trelloCardId) {
+          void (async () => {
+            const idList = await ensureColTrelloListId(targetCol, uid);
+            if (!idList) return;
+            const res = await callTrelloApi<{
+              ok?: boolean;
+              trelloLastSync?: string;
+            }>({
+              action: 'moveCard',
+              trelloCardId: card.trelloCardId,
+              idList,
+            }).catch(() => null);
+            if (res?.trelloLastSync) {
+              await updateSubDoc(uid, 'kanban', String(cardId), {
+                trelloLastSync: res.trelloLastSync,
+              }).catch(() => undefined);
+            }
+          })();
+        } else {
+          void pushCardToTrello(updatedCard, uid);
+        }
+      }
     }
   };
 
@@ -639,21 +1031,18 @@ export default function App() {
       ? current.filter((l) => l !== labelId)
       : [...current, labelId].slice(0, 10);
 
+    const updatedCard = { ...target, labels: next };
     setState((prev) => ({
       ...prev,
-      kanban: prev.kanban.map((c) =>
-        c.id === cardId ? { ...c, labels: next } : c
-      ),
+      kanban: prev.kanban.map((c) => (c.id === cardId ? updatedCard : c)),
     }));
 
     if (uid) {
-      const sanitized = sanitizeKanbanCardPayload(
-        { ...target, labels: next },
-        uid
-      );
+      const sanitized = sanitizeKanbanCardPayload(updatedCard, uid);
       void updateSubDoc(uid, 'kanban', String(cardId), {
         labels: sanitized.labels,
       }).catch(reportAsyncError);
+      void pushCardToTrello(updatedCard, uid);
     }
   };
 
@@ -686,6 +1075,7 @@ export default function App() {
       void updateSubDoc(uid, 'kanban', String(cardId), {
         [field]: sanitized[field],
       }).catch(reportAsyncError);
+      scheduleCardPushToTrello(updatedCard, uid);
     }
   };
 
@@ -709,6 +1099,7 @@ export default function App() {
       void updateSubDoc(uid, 'kanban', String(cardId), {
         checklist: sanitized.checklist,
       }).catch(reportAsyncError);
+      void pushCardToTrello(updatedCard, uid);
     }
   };
 
@@ -747,6 +1138,7 @@ export default function App() {
       void updateSubDoc(uid, 'kanban', String(cardId), {
         checklist: sanitized.checklist,
       }).catch(reportAsyncError);
+      void pushCardToTrello(updatedCard, uid);
     }
   };
 
@@ -759,31 +1151,30 @@ export default function App() {
     const nextChecklist = (card.checklist || []).map((i) =>
       i.id === itemId ? { ...i, done: becomingDone } : i
     );
+    const updatedCard = { ...card, checklist: nextChecklist };
 
     if (becomingDone) {
       triggerReward(15, 5, `Item concluído: ${item.text}`, false, (prev) => ({
         ...prev,
         kanban: prev.kanban.map((c) =>
-          c.id === cardId ? { ...c, checklist: nextChecklist } : c
+          c.id === cardId ? updatedCard : c
         ),
       }));
     } else {
       setState((prev) => ({
         ...prev,
         kanban: prev.kanban.map((c) =>
-          c.id === cardId ? { ...c, checklist: nextChecklist } : c
+          c.id === cardId ? updatedCard : c
         ),
       }));
     }
 
     if (uid) {
-      const sanitized = sanitizeKanbanCardPayload(
-        { ...card, checklist: nextChecklist },
-        uid
-      );
+      const sanitized = sanitizeKanbanCardPayload(updatedCard, uid);
       void updateSubDoc(uid, 'kanban', String(cardId), {
         checklist: sanitized.checklist,
       }).catch(reportAsyncError);
+      void pushCardToTrello(updatedCard, uid);
     }
   };
 
@@ -792,22 +1183,21 @@ export default function App() {
     const card = state.kanban.find((c) => c.id === cardId);
     if (!card) return;
     const nextChecklist = (card.checklist || []).filter((i) => i.id !== itemId);
+    const updatedCard = { ...card, checklist: nextChecklist };
 
     setState((prev) => ({
       ...prev,
       kanban: prev.kanban.map((c) =>
-        c.id === cardId ? { ...c, checklist: nextChecklist } : c
+        c.id === cardId ? updatedCard : c
       ),
     }));
 
     if (uid) {
-      const sanitized = sanitizeKanbanCardPayload(
-        { ...card, checklist: nextChecklist },
-        uid
-      );
+      const sanitized = sanitizeKanbanCardPayload(updatedCard, uid);
       void updateSubDoc(uid, 'kanban', String(cardId), {
         checklist: sanitized.checklist,
       }).catch(reportAsyncError);
+      void pushCardToTrello(updatedCard, uid);
     }
   };
 
@@ -823,22 +1213,21 @@ export default function App() {
       { id: Date.now(), text, date: `Hoje, ${now}` },
       ...(card.comments || []),
     ];
+    const updatedCard = { ...card, comments: nextComments };
 
     setState((prev) => ({
       ...prev,
       kanban: prev.kanban.map((c) =>
-        c.id === cardId ? { ...c, comments: nextComments } : c
+        c.id === cardId ? updatedCard : c
       ),
     }));
 
     if (uid) {
-      const sanitized = sanitizeKanbanCardPayload(
-        { ...card, comments: nextComments },
-        uid
-      );
+      const sanitized = sanitizeKanbanCardPayload(updatedCard, uid);
       void updateSubDoc(uid, 'kanban', String(cardId), {
         comments: sanitized.comments,
       }).catch(reportAsyncError);
+      void pushCardToTrello(updatedCard, uid);
     }
   };
 
@@ -935,6 +1324,12 @@ export default function App() {
       const a = document.createElement('a');
       a.href = att.dataUrl;
       a.download = att.name;
+      a.click();
+    } else if (att.url) {
+      const a = document.createElement('a');
+      a.href = att.url;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
       a.click();
     } else {
       showToast(
@@ -1078,9 +1473,14 @@ export default function App() {
       showToast(`Lista "${data.title}" criada no Trello.`);
       if (uid) {
         const payload = sanitizeKanbanColPayload(newCol, nextOrder, uid);
-        void createSubDoc(uid, 'kanbanCols', payload.id, payload).catch(
-          reportAsyncError
-        );
+        void createSubDoc(uid, 'kanbanCols', payload.id, payload)
+          .then(() => {
+            if (trelloConnectedRef.current && workspaceMode === 'workspace') {
+              lastOutboundAtRef.current = Date.now();
+              void ensureColTrelloListId(newCol.id, uid);
+            }
+          })
+          .catch(reportAsyncError);
       }
       return;
     }
@@ -1154,7 +1554,11 @@ export default function App() {
             checklist: payload.checklist,
             comments: payload.comments,
             attachments: payload.attachments,
-          }).catch(reportAsyncError);
+          })
+            .then(() => {
+              void pushCardToTrello(updatedCard, uid);
+            })
+            .catch(reportAsyncError);
         }
         return;
       }
@@ -1186,9 +1590,11 @@ export default function App() {
       }));
       if (uid) {
         const payload = sanitizeKanbanCardPayload(newCard, uid);
-        void createSubDoc(uid, 'kanban', String(payload.id), payload).catch(
-          reportAsyncError
-        );
+        void createSubDoc(uid, 'kanban', String(payload.id), payload)
+          .then(() => {
+            void pushCardToTrello(newCard, uid);
+          })
+          .catch(reportAsyncError);
       }
       return;
     }
@@ -1688,12 +2094,16 @@ export default function App() {
               onOpenModal={(type) => openExecutorModal('dashboard', type)}
               onToggleMission={handleToggleMission}
               onDeleteMission={(id) => handleDeleteItem('missions', id)}
+              onNavigateTab={navigateToTab}
             />
           )}
 
           {activeTab === 'kanban' && (
             <KanbanView
               state={state}
+              workspaceMode={workspaceMode}
+              trelloStatus={trelloStatus}
+              onSyncTrelloNow={() => void syncTrelloNow(false)}
               onOpenModal={(type, emp) =>
                 openExecutorModal('kanban', type, null, emp)
               }
@@ -1711,6 +2121,7 @@ export default function App() {
               deadlines={deadlines}
               onOpenModal={(type) => openExecutorModal('agenda', type)}
               onDeleteAgendaItem={(id) => handleDeleteItem('agenda', id)}
+              onNavigateTab={navigateToTab}
             />
           )}
 

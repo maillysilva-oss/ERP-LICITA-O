@@ -37,6 +37,7 @@ export interface Attachment {
   name: string;
   size: string;
   dataUrl: string | null;
+  url?: string;
 }
 
 export interface Mission {
@@ -52,6 +53,7 @@ export interface KanbanCol {
   title: string;
   color?: string;
   badge?: string;
+  trelloListId?: string;
 }
 
 export interface ChecklistItem {
@@ -101,6 +103,9 @@ export interface KanbanCard {
   comments: CardComment[];
   due: string;
   empresa?: EmpresaId;
+  trelloCardId?: string;
+  trelloUrl?: string;
+  trelloLastSync?: string;
   attachments: Attachment[];
 }
 
@@ -191,6 +196,7 @@ export interface DeadlineEntry {
   days: number;
   id?: number;
   source?: string;
+  targetTab?: TabId;
 }
 
 export const STORAGE_KEY = 'printpress_licitacoes_v1';

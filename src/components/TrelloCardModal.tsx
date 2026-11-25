@@ -3,6 +3,7 @@ import {
   Building2,
   Calendar,
   CheckSquare,
+  ExternalLink,
   Flag,
   ListChecks,
   MessageSquare,
@@ -156,9 +157,22 @@ export function TrelloCardModal({
       >
         <div className="flex items-start justify-between gap-4 pb-4 border-b border-zinc-800/80">
           <div className="flex-1 min-w-0">
-            <span className="text-xs font-semibold text-orange-400 block mb-1">
-              Cartão Trello · Detalhes & Checklist
-            </span>
+            <div className="flex flex-wrap items-center gap-2 mb-1">
+              <span className="text-xs font-semibold text-orange-400">
+                Cartão Trello · Detalhes & Checklist
+              </span>
+              {card.trelloUrl && (
+                <a
+                  href={card.trelloUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-400 hover:text-sky-300 hover:underline"
+                >
+                  <ExternalLink className="w-3 h-3" />
+                  Abrir no Trello
+                </a>
+              )}
+            </div>
             <input
               type="text"
               value={card.title}

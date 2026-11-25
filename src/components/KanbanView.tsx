@@ -2,14 +2,22 @@ import { useState } from 'react';
 import {
   ArrowRight,
   Calendar,
+  CheckCircle2,
   CheckSquare,
+  ChevronDown,
+  ChevronUp,
+  ExternalLink,
+  Link2,
   MessageSquare,
   Paperclip,
   Plus,
+  RefreshCw,
   Search,
   Trash2,
+  Unplug,
 } from 'lucide-react';
 import { AppState, EmpresaId, KanbanCard, TRELLO_LABELS } from '../types';
+import { TrelloStatusState } from '../services/trelloClientSync';
 import { daysUntil } from '../utils';
 import {
   EmpresaBadge,
@@ -19,6 +27,9 @@ import {
 
 interface KanbanViewProps {
   state: AppState;
+  workspaceMode: 'workspace' | 'demo';
+  trelloStatus: TrelloStatusState | null;
+  onSyncTrelloNow: () => void;
   onOpenModal: (
     type: 'kanban' | 'kanban-col',
     defaultEmpresa?: EmpresaId
@@ -37,6 +48,9 @@ interface KanbanViewProps {
 
 export function KanbanView({
   state,
+  workspaceMode,
+  trelloStatus,
+  onSyncTrelloNow,
   onOpenModal,
   onOpenCardDetail,
   onQuickAddCard,
@@ -50,6 +64,7 @@ export function KanbanView({
     useState<EmpresaFilterValue>('ALL');
   const [quickInputs, setQuickInputs] = useState<Record<string, string>>({});
   const [dragOverCol, setDragOverCol] = useState<string | null>(null);
+  const [showSetupGuide, setShowSetupGuide] = useState(false);
 
   const query = search.toLowerCase().trim();
   const defaultEmpresa =
@@ -102,6 +117,121 @@ export function KanbanView({
             Novo Cartão
           </button>
         </div>
+      </div>
+
+      {/* Automatic Trello Sync Strip */}
+      <div className="rounded-xl bg-[#121215] border border-zinc-800/90 px-4 py-3 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {workspaceMode === 'demo' ? (
+            <div className="flex items-center gap-2 text-xs text-zinc-400">
+              <Unplug className="w-4 h-4 text-zinc-500 shrink-0" />
+              <span>
+                Modo Exemplo ativo — a sincronização automática com o Trello oficial fica ativa na sua <strong className="text-zinc-200">Área de Trabalho</strong>.
+              </span>
+            </div>
+          ) : trelloStatus?.connected ? (
+            <div className="flex flex-wrap items-center gap-2.5 text-xs">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-400">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                Trello conectado automaticamente
+              </span>
+              <span className="text-zinc-500">·</span>
+              <span className="text-zinc-200 font-semibold">
+                Quadro: {trelloStatus.boardName || 'PRINTPRESS'}
+              </span>
+              {trelloStatus.lastSyncedAt && (
+                <span className="text-zinc-400 font-mono-num">
+                  (última sinc: {trelloStatus.lastSyncedAt})
+                </span>
+              )}
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <Unplug className="w-4 h-4 text-amber-400 shrink-0" />
+              <span className="text-zinc-200 font-semibold">
+                {trelloStatus?.error
+                  ? trelloStatus.error
+                  : 'Trello oficial ainda não conectado neste servidor'}
+              </span>
+            </div>
+          )}
+
+          {workspaceMode === 'workspace' && (
+            <div className="flex flex-wrap items-center gap-2">
+              {trelloStatus?.boardUrl && (
+                <a
+                  href={trelloStatus.boardUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs font-semibold text-zinc-200 transition-colors"
+                >
+                  <ExternalLink className="w-3.5 h-3.5 text-orange-400" />
+                  Abrir no Trello
+                </a>
+              )}
+
+              <button
+                type="button"
+                onClick={onSyncTrelloNow}
+                disabled={Boolean(trelloStatus?.syncing)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-orange-500/15 hover:bg-orange-500/25 border border-orange-500/35 text-xs font-semibold text-orange-300 transition-colors disabled:opacity-50 cursor-pointer"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${
+                    trelloStatus?.syncing ? 'animate-spin' : ''
+                  }`}
+                />
+                {trelloStatus?.syncing ? 'Sincronizando...' : 'Sincronizar Agora'}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowSetupGuide((prev) => !prev)}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs font-medium text-zinc-300 transition-colors cursor-pointer"
+              >
+                {showSetupGuide ? (
+                  <>
+                    Ocultar guia
+                    <ChevronUp className="w-3.5 h-3.5" />
+                  </>
+                ) : (
+                  <>
+                    Conectar outra conta
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  </>
+                )}
+              </button>
+            </div>
+          )}
+        </div>
+
+        {workspaceMode === 'workspace' && showSetupGuide && (
+          <div className="pt-3 border-t border-zinc-800/80 text-xs text-zinc-300 space-y-2 leading-relaxed">
+            <p className="font-semibold text-zinc-100">
+              Passo a passo para conectar automaticamente com sua outra conta do Trello:
+            </p>
+            <ol className="list-decimal list-inside space-y-1 text-zinc-400">
+              <li>
+                Entre na <strong className="text-zinc-200">outra conta do Trello</strong> (a dona do quadro PRINTPRESS) e acesse{' '}
+                <a
+                  href="https://trello.com/power-ups/admin"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-orange-400 hover:underline font-medium"
+                >
+                  trello.com/power-ups/admin
+                </a>{' '}
+                para criar um Power-Up e copiar a <strong className="text-zinc-200">Chave de API</strong> (<code className="text-orange-300">TRELLO_API_KEY</code>) e gerar o <strong className="text-zinc-200">Token</strong> (<code className="text-orange-300">TRELLO_TOKEN</code>).
+              </li>
+              <li>
+                Abra o quadro <strong className="text-zinc-200">PRINTPRESS</strong> nessa conta e copie o link completo dele (ex: <code className="text-orange-300">https://trello.com/b/XXXXXXXX/printpress</code>) para usar como <code className="text-orange-300">TRELLO_BOARD_ID</code>.
+              </li>
+              <li>
+                Na Vercel (<strong className="text-zinc-200">Settings → Environment Variables</strong>), adicione as 3 variáveis: <code className="text-orange-300">TRELLO_API_KEY</code>, <code className="text-orange-300">TRELLO_TOKEN</code> e <code className="text-orange-300">TRELLO_BOARD_ID</code>, e faça um Redeploy. A partir daí toda alteração no site ou no Trello sincroniza automaticamente nos dois sentidos.
+              </li>
+            </ol>
+          </div>
+        )}
       </div>
 
       <EmpresaFilterTabs
@@ -284,6 +414,15 @@ export function KanbanView({
                             <span className="inline-flex items-center gap-1 text-orange-300">
                               <Paperclip className="w-3 h-3" />
                               {atts.length}
+                            </span>
+                          )}
+
+                          {c.trelloCardId && (
+                            <span
+                              className="inline-flex items-center gap-1 text-sky-400"
+                              title="Sincronizado com o Trello oficial"
+                            >
+                              <Link2 className="w-3 h-3" />
                             </span>
                           )}
 

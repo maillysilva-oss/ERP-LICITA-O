@@ -555,6 +555,7 @@ export function getAllDeadlines(state: AppState): DeadlineEntry[] {
       days: daysUntil(a.date),
       id: a.id,
       source: 'agenda',
+      targetTab: 'agenda',
     })
   );
   state.kanban
@@ -566,6 +567,9 @@ export function getAllDeadlines(state: AppState): DeadlineEntry[] {
         time: '',
         type: 'Tarefa Kanban',
         days: daysUntil(k.due),
+        id: k.id,
+        source: 'kanban',
+        targetTab: 'kanban',
       })
     );
   state.empenhos
@@ -577,6 +581,9 @@ export function getAllDeadlines(state: AppState): DeadlineEntry[] {
         time: '',
         type: 'Empenho/Dispensa',
         days: daysUntil(e.prazo),
+        id: e.id,
+        source: 'empenhos',
+        targetTab: 'empenhos',
       })
     );
   state.anexos
@@ -588,6 +595,9 @@ export function getAllDeadlines(state: AppState): DeadlineEntry[] {
         time: '',
         type: 'Certidão/CND',
         days: daysUntil(d.validade),
+        id: d.id,
+        source: 'anexos',
+        targetTab: 'anexos',
       })
     );
   state.atas
@@ -599,6 +609,9 @@ export function getAllDeadlines(state: AppState): DeadlineEntry[] {
         time: '',
         type: 'Ata ARP',
         days: daysUntil(a.vigenca),
+        id: a.id,
+        source: 'atas',
+        targetTab: 'atas',
       })
     );
   return list.sort((a, b) => a.days - b.days);

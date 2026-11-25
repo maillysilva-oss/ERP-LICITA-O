@@ -61,6 +61,9 @@ function sanitizeAttachments(atts?: Attachment[]): Attachment[] {
       typeof a.dataUrl === 'string' && a.dataUrl.length <= 80000
         ? a.dataUrl
         : null,
+    ...(typeof a.url === 'string' && /^https?:\/\//i.test(a.url)
+      ? { url: a.url.slice(0, 300) }
+      : {}),
   }));
 }
 
@@ -86,6 +89,9 @@ export function sanitizeKanbanColPayload(
     ownerId: uid,
     title: cleanStr(col.title, 120, 'Coluna'),
     order: Math.min(1000, Math.max(0, Math.floor(order))),
+    ...(col.trelloListId
+      ? { trelloListId: cleanStr(col.trelloListId, 64) }
+      : {}),
   };
 }
 
@@ -113,6 +119,13 @@ export function sanitizeKanbanCardPayload(card: KanbanCard, uid: string) {
     })),
     due: cleanStr(card.due, 32, ''),
     empresa: cleanEmpresa(card.empresa),
+    ...(card.trelloCardId
+      ? { trelloCardId: cleanStr(card.trelloCardId, 64) }
+      : {}),
+    ...(card.trelloUrl ? { trelloUrl: cleanStr(card.trelloUrl, 300) } : {}),
+    ...(card.trelloLastSync
+      ? { trelloLastSync: cleanStr(card.trelloLastSync, 40) }
+      : {}),
     attachments: sanitizeAttachments(card.attachments),
   };
 }
@@ -353,12 +366,18 @@ export function subscribeUserWorkspace(
     (d) => ({
       id: String(d.id),
       title: String(d.title || ''),
+      trelloListId:
+        typeof d.trelloListId === 'string' ? d.trelloListId : undefined,
       _order: Number(d.order || 0),
     }),
     (items) => ({
       kanbanCols: items
         .sort((a, b) => a._order - b._order)
-        .map(({ id, title }) => ({ id, title })),
+        .map(({ id, title, trelloListId }) => ({
+          id,
+          title,
+          ...(trelloListId ? { trelloListId } : {}),
+        })),
     })
   );
 
@@ -391,6 +410,11 @@ export function subscribeUserWorkspace(
         : [],
       due: String(d.due || ''),
       empresa: readEmpresa(d.empresa),
+      trelloCardId:
+        typeof d.trelloCardId === 'string' ? d.trelloCardId : undefined,
+      trelloUrl: typeof d.trelloUrl === 'string' ? d.trelloUrl : undefined,
+      trelloLastSync:
+        typeof d.trelloLastSync === 'string' ? d.trelloLastSync : undefined,
       attachments: Array.isArray(d.attachments)
         ? (d.attachments as Attachment[])
         : [],

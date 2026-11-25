@@ -1,6 +1,7 @@
 import {
   CalendarClock,
   CheckSquare,
+  ChevronRight,
   Clock,
   FileText,
   Plus,
@@ -8,7 +9,7 @@ import {
   Trash2,
   TrendingUp,
 } from 'lucide-react';
-import { AppState, DeadlineEntry } from '../types';
+import { AppState, DeadlineEntry, TabId } from '../types';
 import { formatBRL } from '../utils';
 import { MonthlySalesChart } from './MonthlySalesChart';
 import { BrazilAtasMap } from './BrazilAtasMap';
@@ -19,6 +20,7 @@ interface DashboardViewProps {
   onOpenModal: (type: 'missao' | 'ata') => void;
   onToggleMission: (id: number) => void;
   onDeleteMission: (id: number) => void;
+  onNavigateTab: (tab: TabId) => void;
 }
 
 export function DashboardView({
@@ -27,6 +29,7 @@ export function DashboardView({
   onOpenModal,
   onToggleMission,
   onDeleteMission,
+  onNavigateTab,
 }: DashboardViewProps) {
   const totalAtas = state.atas.reduce((acc, a) => acc + Number(a.valorTotal || 0), 0);
   const ativosEmp = state.empenhos.filter((e) => e.status !== 'Pago');
@@ -201,16 +204,26 @@ export function DashboardView({
 
         {/* Upcoming Deadlines Summary */}
         <div className="bg-[#121215] border border-zinc-800/90 rounded-xl flex flex-col overflow-hidden">
-          <div className="px-6 py-4 border-b border-zinc-800/80 flex items-center gap-2.5">
-            <CalendarClock className="w-4 h-4 text-orange-400 shrink-0" />
-            <div>
-              <h2 className="text-base font-bold text-zinc-50">
-                Próximos Prazos
-              </h2>
-              <p className="text-xs text-zinc-400">
-                Entregas, disputas e certidões
-              </p>
+          <div className="px-6 py-4 border-b border-zinc-800/80 flex items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <CalendarClock className="w-4 h-4 text-orange-400 shrink-0" />
+              <div className="min-w-0">
+                <h2 className="text-base font-bold text-zinc-50">
+                  Próximos Prazos
+                </h2>
+                <p className="text-xs text-zinc-400">
+                  Clique em um prazo para abrir a aba correspondente
+                </p>
+              </div>
             </div>
+            <button
+              type="button"
+              onClick={() => onNavigateTab('agenda')}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-orange-400 hover:text-orange-300 shrink-0 cursor-pointer"
+            >
+              Ver Agenda
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
           </div>
 
           {upcomingDeadlines.length === 0 ? (
@@ -236,27 +249,35 @@ export function DashboardView({
                     ? 'Hoje'
                     : `Em ${d.days}d`;
 
+                const targetTab: TabId = d.targetTab || 'agenda';
+
                 return (
-                  <div
-                    key={`${d.source}-${d.title}-${d.date}-${idx}`}
-                    className="px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-zinc-900/40 transition-colors"
+                  <button
+                    key={`${d.source || d.type}-${d.title}-${d.date}-${idx}`}
+                    type="button"
+                    onClick={() => onNavigateTab(targetTab)}
+                    title={`Abrir aba: ${d.type}`}
+                    className="w-full text-left px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-zinc-900/60 transition-colors group cursor-pointer"
                   >
                     <div className="min-w-0 flex-1">
-                      <p className="text-xs font-semibold text-zinc-100 truncate">
+                      <p className="text-xs font-semibold text-zinc-100 group-hover:text-orange-300 transition-colors truncate">
                         {d.title}
                       </p>
                       <p className="text-[11px] text-zinc-400 mt-0.5 truncate">
-                        {d.source || d.type}
+                        {d.type}
                         {d.time ? ` · ${d.time}` : ''}
                       </p>
                     </div>
 
-                    <span
-                      className={`text-[11px] font-semibold font-mono-num px-2 py-0.5 rounded-md border shrink-0 ${badgeCls}`}
-                    >
-                      {daysText}
-                    </span>
-                  </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span
+                        className={`text-[11px] font-semibold font-mono-num px-2 py-0.5 rounded-md border ${badgeCls}`}
+                      >
+                        {daysText}
+                      </span>
+                      <ChevronRight className="w-3.5 h-3.5 text-zinc-600 group-hover:text-orange-400 transition-colors" />
+                    </div>
+                  </button>
                 );
               })}
             </div>

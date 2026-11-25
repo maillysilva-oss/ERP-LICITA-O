@@ -145,6 +145,11 @@
         "order": {
           "type": "integer"
         },
+        "trelloListId": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Linked official Trello list ID for two-way sync."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -208,6 +213,21 @@
           "enum": ["print_band", "ag_comercio"],
           "maxLength": 20,
           "description": "Company CNPJ identifier (Print Band or AG Comércio)."
+        },
+        "trelloCardId": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Linked official Trello card ID for two-way sync."
+        },
+        "trelloUrl": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Direct URL to the linked card on trello.com."
+        },
+        "trelloLastSync": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "ISO timestamp of last synced Trello activity."
         },
         "attachments": {
           "type": "array",

@@ -71,11 +71,12 @@ service cloud.firestore {
 
     function isValidKanbanCol(data, userId) {
       return data.keys().hasAll(['id', 'ownerId', 'title', 'order', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'ownerId', 'title', 'order', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'title', 'order', 'trelloListId', 'createdAt', 'updatedAt'])
         && isValidId(data.id)
         && data.ownerId is string && data.ownerId.size() <= 128 && data.ownerId == userId
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
         && data.order is int && data.order >= 0 && data.order <= 1000
+        && (!('trelloListId' in data) || (data.trelloListId is string && data.trelloListId.size() <= 64))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -91,7 +92,7 @@ service cloud.firestore {
 
     function isValidKanbanCard(data, userId) {
       return data.keys().hasAll(['id', 'ownerId', 'title', 'desc', 'col', 'priority', 'labels', 'checklist', 'comments', 'due', 'attachments', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'ownerId', 'title', 'desc', 'col', 'priority', 'labels', 'checklist', 'comments', 'due', 'empresa', 'attachments', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'title', 'desc', 'col', 'priority', 'labels', 'checklist', 'comments', 'due', 'empresa', 'trelloCardId', 'trelloUrl', 'trelloLastSync', 'attachments', 'createdAt', 'updatedAt'])
         && data.id is int && data.id > 0
         && data.ownerId is string && data.ownerId.size() <= 128 && data.ownerId == userId
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 240
@@ -114,6 +115,9 @@ service cloud.firestore {
         ))
         && data.due is string && data.due.size() <= 32
         && (!('empresa' in data) || (data.empresa is string && data.empresa in ['print_band', 'ag_comercio']))
+        && (!('trelloCardId' in data) || (data.trelloCardId is string && data.trelloCardId.size() <= 64))
+        && (!('trelloUrl' in data) || (data.trelloUrl is string && data.trelloUrl.size() <= 300))
+        && (!('trelloLastSync' in data) || (data.trelloLastSync is string && data.trelloLastSync.size() <= 40))
         && isValidAttachmentList(data.attachments)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -302,7 +306,7 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && parentWorkspaceExists(userId)
-          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'order', 'updatedAt']);
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'order', 'trelloListId', 'updatedAt']);
         allow delete: if isValidId(userId) && isValidId(colId) && isOwner(userId) && existing().ownerId == request.auth.uid && parentWorkspaceExists(userId);
       }
 
@@ -333,7 +337,8 @@ service cloud.firestore {
             || incoming().diff(existing()).affectedKeys().hasOnly(['due', 'updatedAt'])
             || incoming().diff(existing()).affectedKeys().hasOnly(['priority', 'updatedAt'])
             || incoming().diff(existing()).affectedKeys().hasOnly(['empresa', 'updatedAt'])
-            || incoming().diff(existing()).affectedKeys().hasOnly(['title', 'desc', 'col', 'priority', 'labels', 'checklist', 'comments', 'due', 'empresa', 'attachments', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['trelloCardId', 'trelloUrl', 'trelloLastSync', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['title', 'desc', 'col', 'priority', 'labels', 'checklist', 'comments', 'due', 'empresa', 'trelloCardId', 'trelloUrl', 'trelloLastSync', 'attachments', 'updatedAt'])
           );
         allow delete: if isValidId(userId) && isValidId(cardId) && isOwner(userId) && existing().ownerId == request.auth.uid && parentWorkspaceExists(userId);
       }

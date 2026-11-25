@@ -3,6 +3,7 @@ import { createServer as createViteServer } from "vite";
 import path from "path";
 import dotenv from "dotenv";
 import { runEditalAiQuery } from "./server/editalAi";
+import { runTrelloSyncAction } from "./server/trelloSync";
 
 dotenv.config();
 
@@ -15,6 +16,15 @@ async function startServer() {
   // ==================== GEMINI EDITAL PROXY ====================
   app.post("/api/edital-ai", async (req, res) => {
     const result = await runEditalAiQuery(req.body ?? {});
+    return res.status(result.status).json(result.body);
+  });
+
+  // ==================== TRELLO 2-WAY SYNC PROXY ====================
+  app.post("/api/trello", async (req, res) => {
+    const result = await runTrelloSyncAction(
+      req.body ?? {},
+      req.headers.authorization
+    );
     return res.status(result.status).json(result.body);
   });
 

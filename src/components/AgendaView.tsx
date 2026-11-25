@@ -1,17 +1,19 @@
 import { useState } from 'react';
 import { ChevronLeft, ChevronRight, Plus, Trash2 } from 'lucide-react';
-import { DeadlineEntry } from '../types';
+import { DeadlineEntry, TabId } from '../types';
 
 interface AgendaViewProps {
   deadlines: DeadlineEntry[];
   onOpenModal: (type: 'agenda') => void;
   onDeleteAgendaItem: (id: number) => void;
+  onNavigateTab: (tab: TabId) => void;
 }
 
 export function AgendaView({
   deadlines,
   onOpenModal,
   onDeleteAgendaItem,
+  onNavigateTab,
 }: AgendaViewProps) {
   const [calDate, setCalDate] = useState(() => new Date());
 
@@ -174,12 +176,22 @@ export function AgendaView({
                     ? 'HOJE'
                     : `Em ${ev.days}d`;
 
+                const targetTab: TabId | undefined =
+                  ev.targetTab && ev.targetTab !== 'agenda'
+                    ? ev.targetTab
+                    : undefined;
+
                 return (
                   <div
                     key={`${ev.title}-${ev.date}-${idx}`}
-                    className="px-5 py-3.5 flex items-start justify-between gap-3 hover:bg-zinc-900/40 transition-colors"
+                    onClick={() => {
+                      if (targetTab) onNavigateTab(targetTab);
+                    }}
+                    className={`px-5 py-3.5 flex items-start justify-between gap-3 hover:bg-zinc-900/60 transition-colors ${
+                      targetTab ? 'cursor-pointer group' : ''
+                    }`}
                   >
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 text-[11px] font-mono-num">
                         <span className={`font-bold ${statusColor}`}>
                           {dayText}
@@ -191,17 +203,24 @@ export function AgendaView({
                           {ev.date} {ev.time}
                         </span>
                       </div>
-                      <p className="text-xs font-semibold text-zinc-100 mt-1 leading-snug">
+                      <p className="text-xs font-semibold text-zinc-100 group-hover:text-orange-300 transition-colors mt-1 leading-snug">
                         {ev.title}
                       </p>
-                      <span className="text-[11px] text-zinc-400 mt-0.5 block">
+                      <span className="text-[11px] text-zinc-400 mt-0.5 inline-flex items-center gap-1">
                         {ev.type}
+                        {targetTab && (
+                          <ChevronRight className="w-3 h-3 text-zinc-500 group-hover:text-orange-400 transition-colors" />
+                        )}
                       </span>
                     </div>
 
                     {ev.source === 'agenda' && ev.id && (
                       <button
-                        onClick={() => onDeleteAgendaItem(ev.id!)}
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onDeleteAgendaItem(ev.id!);
+                        }}
                         className="p-1.5 text-zinc-500 hover:text-rose-400 transition-colors cursor-pointer shrink-0"
                         title="Remover evento"
                       >
