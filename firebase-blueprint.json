@@ -203,6 +203,12 @@
           "type": "string",
           "maxLength": 32
         },
+        "empresa": {
+          "type": "string",
+          "enum": ["print_band", "ag_comercio"],
+          "maxLength": 20,
+          "description": "Company CNPJ identifier (Print Band or AG Comércio)."
+        },
         "attachments": {
           "type": "array",
           "description": "Bounded list of up to 10 attachment metadata records."
@@ -291,6 +297,12 @@
           "maxLength": 2,
           "description": "Two-letter Brazilian state code (UF)."
         },
+        "empresa": {
+          "type": "string",
+          "enum": ["print_band", "ag_comercio"],
+          "maxLength": 20,
+          "description": "Company CNPJ holding the ARP."
+        },
         "objeto": {
           "type": "string",
           "maxLength": 500
@@ -365,6 +377,12 @@
           "maxLength": 32,
           "description": "Sale or order date (YYYY-MM-DD)."
         },
+        "empresa": {
+          "type": "string",
+          "enum": ["print_band", "ag_comercio"],
+          "maxLength": 20,
+          "description": "Company CNPJ executing the commitment."
+        },
         "status": {
           "type": "string",
           "enum": ["Recebido", "Em Separação", "Faturado", "Entregue", "Pago"],
@@ -424,6 +442,12 @@
           "type": "string",
           "maxLength": 32
         },
+        "empresa": {
+          "type": "string",
+          "enum": ["print_band", "ag_comercio"],
+          "maxLength": 20,
+          "description": "Company CNPJ holding the contract."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -464,6 +488,12 @@
         "link": {
           "type": "string",
           "maxLength": 500
+        },
+        "empresa": {
+          "type": "string",
+          "enum": ["print_band", "ag_comercio"],
+          "maxLength": 20,
+          "description": "Company CNPJ owning the certificate or document."
         },
         "createdAt": {
           "type": "string",

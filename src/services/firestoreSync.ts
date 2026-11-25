@@ -23,11 +23,20 @@ import {
   ContratoItem,
   DEFAULT_KANBAN_COLS,
   EmpenhoItem,
+  EmpresaId,
   FolderFile,
   KanbanCard,
   KanbanCol,
   Mission,
 } from '../types';
+
+function cleanEmpresa(val: unknown): EmpresaId {
+  return val === 'ag_comercio' ? 'ag_comercio' : 'print_band';
+}
+
+function readEmpresa(val: unknown): EmpresaId | undefined {
+  return val === 'ag_comercio' || val === 'print_band' ? val : undefined;
+}
 
 function cleanStr(val: unknown, max: number, fallback = ''): string {
   return String(val ?? fallback).slice(0, max);
@@ -103,6 +112,7 @@ export function sanitizeKanbanCardPayload(card: KanbanCard, uid: string) {
       date: cleanStr(cm.date, 60, ''),
     })),
     due: cleanStr(card.due, 32, ''),
+    empresa: cleanEmpresa(card.empresa),
     attachments: sanitizeAttachments(card.attachments),
   };
 }
@@ -126,6 +136,7 @@ export function sanitizeAtaPayload(item: AtaARP, uid: string) {
     numero: cleanStr(item.numero, 100, 'ARP'),
     orgao: cleanStr(item.orgao, 200, 'Órgão'),
     uf: cleanStr(item.uf, 2, '').toUpperCase(),
+    empresa: cleanEmpresa(item.empresa),
     objeto: cleanStr(item.objeto, 500, ''),
     adesao: item.adesao === 'SEM' ? 'SEM' : 'COM',
     valorTotal: cleanNonNegNumber(item.valorTotal),
@@ -152,6 +163,7 @@ export function sanitizeEmpenhoPayload(item: EmpenhoItem, uid: string) {
     valor: cleanNonNegNumber(item.valor),
     prazo: cleanStr(item.prazo, 32, ''),
     dataVenda: cleanStr(item.dataVenda, 32, ''),
+    empresa: cleanEmpresa(item.empresa),
     status: allowedStatuses.includes(item.status) ? item.status : 'Recebido',
     attachments: sanitizeAttachments(item.attachments),
   };
@@ -167,6 +179,7 @@ export function sanitizeContratoPayload(item: ContratoItem, uid: string) {
     franquia: cleanStr(item.franquia, 120, ''),
     valorMensal: cleanNonNegNumber(item.valorMensal),
     vencimento: cleanStr(item.vencimento, 32, ''),
+    empresa: cleanEmpresa(item.empresa),
   };
 }
 
@@ -178,6 +191,7 @@ export function sanitizeAnexoPayload(item: AnexoItem, uid: string) {
     categoria: cleanStr(item.categoria, 100, ''),
     validade: cleanStr(item.validade, 32, ''),
     link: cleanStr(item.link, 500, ''),
+    empresa: cleanEmpresa(item.empresa),
   };
 }
 
@@ -376,6 +390,7 @@ export function subscribeUserWorkspace(
         ? (d.comments as KanbanCard['comments'])
         : [],
       due: String(d.due || ''),
+      empresa: readEmpresa(d.empresa),
       attachments: Array.isArray(d.attachments)
         ? (d.attachments as Attachment[])
         : [],
@@ -403,6 +418,7 @@ export function subscribeUserWorkspace(
       numero: String(d.numero || ''),
       orgao: String(d.orgao || ''),
       uf: String(d.uf || '').toUpperCase(),
+      empresa: readEmpresa(d.empresa),
       objeto: String(d.objeto || ''),
       adesao: d.adesao === 'SEM' ? 'SEM' : 'COM',
       valorTotal: Number(d.valorTotal || 0),
@@ -423,6 +439,7 @@ export function subscribeUserWorkspace(
       valor: Number(d.valor || 0),
       prazo: String(d.prazo || ''),
       dataVenda: String(d.dataVenda || ''),
+      empresa: readEmpresa(d.empresa),
       status: String(d.status || 'Recebido'),
       attachments: Array.isArray(d.attachments)
         ? (d.attachments as Attachment[])
@@ -441,6 +458,7 @@ export function subscribeUserWorkspace(
       franquia: String(d.franquia || ''),
       valorMensal: Number(d.valorMensal || 0),
       vencimento: String(d.vencimento || ''),
+      empresa: readEmpresa(d.empresa),
     }),
     (items) => ({ contratos: items.sort((a, b) => a.id - b.id) })
   );
@@ -453,6 +471,7 @@ export function subscribeUserWorkspace(
       categoria: String(d.categoria || ''),
       validade: String(d.validade || ''),
       link: String(d.link || ''),
+      empresa: readEmpresa(d.empresa),
     }),
     (items) => ({ anexos: items.sort((a, b) => a.id - b.id) })
   );

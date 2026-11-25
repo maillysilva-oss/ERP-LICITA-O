@@ -1,10 +1,16 @@
+import { useState } from 'react';
 import { FileCheck2, Paperclip, Plus, Trash2 } from 'lucide-react';
-import { AppState } from '../types';
+import { AppState, EMPRESAS, EmpresaId } from '../types';
 import { daysUntil } from '../utils';
+import {
+  EmpresaBadge,
+  EmpresaFilterTabs,
+  EmpresaFilterValue,
+} from './EmpresaFilterTabs';
 
 interface AnexosViewProps {
   state: AppState;
-  onOpenModal: (type: 'anexo') => void;
+  onOpenModal: (type: 'anexo', defaultEmpresa?: EmpresaId) => void;
   onDeleteAnexo: (id: number) => void;
 }
 
@@ -13,6 +19,22 @@ export function AnexosView({
   onOpenModal,
   onDeleteAnexo,
 }: AnexosViewProps) {
+  const [empresaFilter, setEmpresaFilter] =
+    useState<EmpresaFilterValue>('ALL');
+
+  const filteredAnexos =
+    empresaFilter === 'ALL'
+      ? state.anexos
+      : state.anexos.filter((d) => d.empresa === empresaFilter);
+
+  const selectedEmpresaMeta =
+    empresaFilter === 'ALL'
+      ? null
+      : EMPRESAS.find((e) => e.id === empresaFilter) || null;
+
+  const defaultEmpresa =
+    empresaFilter === 'ALL' ? undefined : empresaFilter;
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -21,12 +43,12 @@ export function AnexosView({
             Cofre de Anexos, Certidões (CNDs) & Atestados
           </h2>
           <p className="text-xs text-zinc-400 mt-0.5">
-            Organize documentos da empresa com monitoramento automático de vencimento.
+            Organize documentos e certidões separados por CNPJ com monitoramento automático de vencimento.
           </p>
         </div>
 
         <button
-          onClick={() => onOpenModal('anexo')}
+          onClick={() => onOpenModal('anexo', defaultEmpresa)}
           className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-orange-500 hover:bg-orange-400 text-xs font-semibold text-zinc-950 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
           <Plus className="w-3.5 h-3.5" />
@@ -34,22 +56,31 @@ export function AnexosView({
         </button>
       </div>
 
-      {state.anexos.length === 0 ? (
+      <EmpresaFilterTabs
+        value={empresaFilter}
+        onChange={setEmpresaFilter}
+        items={state.anexos}
+        showFullNames
+      />
+
+      {filteredAnexos.length === 0 ? (
         <div className="bg-[#121215] border border-zinc-800/90 rounded-xl px-6 py-14 text-center">
           <p className="text-sm text-zinc-400">
-            Nenhum documento ou CND cadastrado no cofre.
+            {selectedEmpresaMeta
+              ? `Nenhum documento ou CND cadastrado para ${selectedEmpresaMeta.fullName}.`
+              : 'Nenhum documento ou CND cadastrado no cofre.'}
           </p>
           <button
-            onClick={() => onOpenModal('anexo')}
+            onClick={() => onOpenModal('anexo', defaultEmpresa)}
             className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-orange-500 hover:bg-orange-400 text-xs font-semibold text-zinc-950 transition-colors cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
-            Adicionar Primeiro Documento
+            Adicionar Documento{selectedEmpresaMeta ? ` (${selectedEmpresaMeta.shortName})` : ''}
           </button>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {state.anexos.map((d) => {
+          {filteredAnexos.map((d) => {
             const left = daysUntil(d.validade);
             const statusColor =
               left < 0
@@ -65,13 +96,14 @@ export function AnexosView({
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2 text-xs text-orange-400 font-semibold">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-orange-400 font-semibold">
                       <FileCheck2 className="w-3.5 h-3.5 shrink-0" />
                       <span>{d.categoria}</span>
+                      <EmpresaBadge empresa={d.empresa} />
                     </div>
                     <button
                       onClick={() => onDeleteAnexo(d.id)}
-                      className="p-1 text-zinc-500 hover:text-rose-400 transition-colors cursor-pointer"
+                      className="p-1 text-zinc-500 hover:text-rose-400 transition-colors cursor-pointer shrink-0"
                       title="Excluir documento"
                     >
                       <Trash2 className="w-3.5 h-3.5" />

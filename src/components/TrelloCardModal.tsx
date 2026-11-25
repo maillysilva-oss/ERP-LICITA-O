@@ -1,5 +1,6 @@
 import { ChangeEvent, DragEvent, useRef, useState } from 'react';
 import {
+  Building2,
   Calendar,
   CheckSquare,
   Flag,
@@ -13,7 +14,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { KanbanCard, KanbanCol, TRELLO_LABELS } from '../types';
+import { EMPRESAS, KanbanCard, KanbanCol, TRELLO_LABELS } from '../types';
 import { extractDroppedFiles } from '../utils';
 
 interface TrelloCardModalProps {
@@ -23,7 +24,7 @@ interface TrelloCardModalProps {
   onToggleLabel: (cardId: number, labelId: string) => void;
   onUpdateField: (
     cardId: number,
-    field: 'title' | 'desc' | 'due' | 'priority',
+    field: 'title' | 'desc' | 'due' | 'priority' | 'empresa',
     value: string
   ) => void;
   onAddChecklistItem: (cardId: number, text: string) => void;
@@ -424,6 +425,26 @@ export function TrelloCardModal({
                 onChange={(e) => onUpdateField(card.id, 'due', e.target.value)}
                 className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-2.5 py-2 text-xs text-zinc-100 font-mono-num focus:outline-none focus:border-orange-500"
               />
+            </div>
+
+            <div>
+              <label className="inline-flex items-center gap-1 text-[11px] text-zinc-400 mb-1">
+                <Building2 className="w-3 h-3" />
+                Empresa / CNPJ
+              </label>
+              <select
+                value={card.empresa || 'print_band'}
+                onChange={(e) =>
+                  onUpdateField(card.id, 'empresa', e.target.value)
+                }
+                className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-2.5 py-2 text-xs text-zinc-100 focus:outline-none focus:border-orange-500"
+              >
+                {EMPRESAS.map((emp) => (
+                  <option key={emp.id} value={emp.id}>
+                    {emp.shortName}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div>

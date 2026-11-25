@@ -9,14 +9,26 @@ import {
   Search,
   Trash2,
 } from 'lucide-react';
-import { AppState, KanbanCard, TRELLO_LABELS } from '../types';
+import { AppState, EmpresaId, KanbanCard, TRELLO_LABELS } from '../types';
 import { daysUntil } from '../utils';
+import {
+  EmpresaBadge,
+  EmpresaFilterTabs,
+  EmpresaFilterValue,
+} from './EmpresaFilterTabs';
 
 interface KanbanViewProps {
   state: AppState;
-  onOpenModal: (type: 'kanban' | 'kanban-col') => void;
+  onOpenModal: (
+    type: 'kanban' | 'kanban-col',
+    defaultEmpresa?: EmpresaId
+  ) => void;
   onOpenCardDetail: (cardId: number) => void;
-  onQuickAddCard: (colId: string, title: string) => void;
+  onQuickAddCard: (
+    colId: string,
+    title: string,
+    empresa?: EmpresaId
+  ) => void;
   onDeleteCol: (colId: string) => void;
   onDeleteCard: (cardId: number) => void;
   onMoveCard: (cardId: number, targetCol: string) => void;
@@ -34,15 +46,19 @@ export function KanbanView({
   onAdvanceCard,
 }: KanbanViewProps) {
   const [search, setSearch] = useState('');
+  const [empresaFilter, setEmpresaFilter] =
+    useState<EmpresaFilterValue>('ALL');
   const [quickInputs, setQuickInputs] = useState<Record<string, string>>({});
   const [dragOverCol, setDragOverCol] = useState<string | null>(null);
 
   const query = search.toLowerCase().trim();
+  const defaultEmpresa =
+    empresaFilter === 'ALL' ? undefined : empresaFilter;
 
   const handleQuickSubmit = (colId: string) => {
     const val = (quickInputs[colId] || '').trim();
     if (!val) return;
-    onQuickAddCard(colId, val);
+    onQuickAddCard(colId, val, defaultEmpresa);
     setQuickInputs((prev) => ({ ...prev, [colId]: '' }));
   };
 
@@ -79,7 +95,7 @@ export function KanbanView({
           </button>
 
           <button
-            onClick={() => onOpenModal('kanban')}
+            onClick={() => onOpenModal('kanban', defaultEmpresa)}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-orange-500 hover:bg-orange-400 text-xs font-semibold text-zinc-950 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
@@ -88,10 +104,19 @@ export function KanbanView({
         </div>
       </div>
 
+      <EmpresaFilterTabs
+        value={empresaFilter}
+        onChange={setEmpresaFilter}
+        items={state.kanban}
+      />
+
       {/* Horizontal Trello Columns */}
       <div className="flex items-start gap-4 overflow-x-auto pb-4">
         {state.kanbanCols.map((col) => {
           let cards: KanbanCard[] = state.kanban.filter((c) => c.col === col.id);
+          if (empresaFilter !== 'ALL') {
+            cards = cards.filter((c) => c.empresa === empresaFilter);
+          }
           if (query) {
             cards = cards.filter((c) => {
               const labelNames = (c.labels || [])
@@ -176,8 +201,9 @@ export function KanbanView({
                         onClick={() => onOpenCardDetail(c.id)}
                         className="bg-[#18181c] hover:bg-[#1d1d22] border border-zinc-800 hover:border-orange-500/40 rounded-lg p-3.5 cursor-pointer group transition-colors"
                       >
-                        {labels.length > 0 && (
+                        {(c.empresa || labels.length > 0) && (
                           <div className="flex flex-wrap items-center gap-2 mb-2 text-[11px] font-semibold">
+                            <EmpresaBadge empresa={c.empresa} />
                             {labels.map(
                               (l) =>
                                 l && (

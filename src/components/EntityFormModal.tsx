@@ -15,6 +15,8 @@ import {
   BRAZIL_STATES,
   CardComment,
   ChecklistItem,
+  EMPRESAS,
+  EmpresaId,
   ModalType,
   TRELLO_LABELS,
 } from '../types';
@@ -34,6 +36,7 @@ export interface KanbanFormExtras {
 interface EntityFormModalProps {
   modalType: ModalType;
   editId: number | null;
+  defaultEmpresa?: EmpresaId;
   state: AppState;
   onClose: () => void;
   onSubmit: (
@@ -48,6 +51,7 @@ interface EntityFormModalProps {
 export function EntityFormModal({
   modalType,
   editId,
+  defaultEmpresa,
   state,
   onClose,
   onSubmit,
@@ -79,6 +83,13 @@ export function EntityFormModal({
   const [newCheckText, setNewCheckText] = useState('');
   const [newCommentText, setNewCommentText] = useState('');
 
+  const [selectedEmpresa, setSelectedEmpresa] = useState<EmpresaId>(
+    () =>
+      existingKanban?.empresa ||
+      existingEmpenho?.empresa ||
+      defaultEmpresa ||
+      'print_band'
+  );
   const [orgaoValue, setOrgaoValue] = useState<string>(
     existingEmpenho?.orgao || ''
   );
@@ -237,6 +248,24 @@ export function EntityFormModal({
     contrato: 'Novo Contrato de Comodato ou Aluguel',
     anexo: 'Novo Documento / CND no Cofre',
   };
+
+  const renderEmpresaSelect = () => (
+    <div>
+      <label className={labelCls}>Empresa / CNPJ</label>
+      <select
+        name="empresa"
+        value={selectedEmpresa}
+        onChange={(e) => setSelectedEmpresa(e.target.value as EmpresaId)}
+        className={inputCls}
+      >
+        {EMPRESAS.map((emp) => (
+          <option key={emp.id} value={emp.id}>
+            {emp.fullName}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
 
   const renderAttachmentBlock = (labelText: string) => (
     <div
@@ -484,6 +513,8 @@ export function EntityFormModal({
                 </div>
               </div>
 
+              {renderEmpresaSelect()}
+
               {/* Checklist */}
               <div className="p-3.5 rounded-lg bg-zinc-900/60 border border-zinc-800 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
@@ -693,6 +724,7 @@ export function EntityFormModal({
 
           {modalType === 'ata' && (
             <>
+              {renderEmpresaSelect()}
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className={labelCls}>Nº da Ata</label>
@@ -783,6 +815,7 @@ export function EntityFormModal({
 
           {modalType === 'empenho' && (
             <>
+              {renderEmpresaSelect()}
               <div>
                 <label className={labelCls}>
                   Vincular a uma Ata Cadastrada (Opcional)
@@ -794,8 +827,13 @@ export function EntityFormModal({
                     const ata = state.atas.find(
                       (a) => String(a.id) === e.target.value
                     );
-                    if (ata && !orgaoValue.trim()) {
-                      setOrgaoValue(ata.orgao);
+                    if (ata) {
+                      if (!orgaoValue.trim()) {
+                        setOrgaoValue(ata.orgao);
+                      }
+                      if (ata.empresa) {
+                        setSelectedEmpresa(ata.empresa);
+                      }
                     }
                   }}
                   className={inputCls}
@@ -897,6 +935,7 @@ export function EntityFormModal({
 
           {modalType === 'contrato' && (
             <>
+              {renderEmpresaSelect()}
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className={labelCls}>Modalidade</label>
@@ -953,6 +992,7 @@ export function EntityFormModal({
 
           {modalType === 'anexo' && (
             <>
+              {renderEmpresaSelect()}
               <div
                 className={`p-3 rounded-lg border border-dashed flex items-center justify-between gap-2 transition-colors ${
                   isDraggingFiles

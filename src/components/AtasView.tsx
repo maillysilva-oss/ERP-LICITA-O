@@ -1,16 +1,33 @@
+import { useState } from 'react';
 import { CheckCircle2, Lock, Plus, Trash2 } from 'lucide-react';
-import { AppState, AtaARP } from '../types';
+import { AppState, AtaARP, EmpresaId } from '../types';
 import { formatBRL, inferUFFromText } from '../utils';
+import {
+  EmpresaBadge,
+  EmpresaFilterTabs,
+  EmpresaFilterValue,
+} from './EmpresaFilterTabs';
 
 interface AtasViewProps {
   state: AppState;
-  onOpenModal: (type: 'ata') => void;
+  onOpenModal: (type: 'ata', defaultEmpresa?: EmpresaId) => void;
   onDeleteAta: (id: number) => void;
 }
 
 export function AtasView({ state, onOpenModal, onDeleteAta }: AtasViewProps) {
-  const com = state.atas.filter((a) => a.adesao === 'COM');
-  const sem = state.atas.filter((a) => a.adesao === 'SEM');
+  const [empresaFilter, setEmpresaFilter] =
+    useState<EmpresaFilterValue>('ALL');
+
+  const filteredAtas =
+    empresaFilter === 'ALL'
+      ? state.atas
+      : state.atas.filter((a) => a.empresa === empresaFilter);
+
+  const defaultEmpresa =
+    empresaFilter === 'ALL' ? undefined : empresaFilter;
+
+  const com = filteredAtas.filter((a) => a.adesao === 'COM');
+  const sem = filteredAtas.filter((a) => a.adesao === 'SEM');
 
   const renderAtaRow = (a: AtaARP) => {
     const vinculados = state.empenhos.filter(
@@ -39,6 +56,7 @@ export function AtasView({ state, onOpenModal, onDeleteAta }: AtasViewProps) {
                   {uf}
                 </span>
               )}
+              <EmpresaBadge empresa={a.empresa} />
               <span className="text-zinc-600" aria-hidden="true">
                 ·
               </span>
@@ -91,13 +109,19 @@ export function AtasView({ state, onOpenModal, onDeleteAta }: AtasViewProps) {
         </div>
 
         <button
-          onClick={() => onOpenModal('ata')}
+          onClick={() => onOpenModal('ata', defaultEmpresa)}
           className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-orange-500 hover:bg-orange-400 text-xs font-semibold text-zinc-950 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
           <Plus className="w-3.5 h-3.5" />
           Cadastrar Ata (ARP)
         </button>
       </div>
+
+      <EmpresaFilterTabs
+        value={empresaFilter}
+        onChange={setEmpresaFilter}
+        items={state.atas}
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
         {/* Atas COM Adesao */}

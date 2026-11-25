@@ -91,7 +91,7 @@ service cloud.firestore {
 
     function isValidKanbanCard(data, userId) {
       return data.keys().hasAll(['id', 'ownerId', 'title', 'desc', 'col', 'priority', 'labels', 'checklist', 'comments', 'due', 'attachments', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'ownerId', 'title', 'desc', 'col', 'priority', 'labels', 'checklist', 'comments', 'due', 'attachments', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'title', 'desc', 'col', 'priority', 'labels', 'checklist', 'comments', 'due', 'empresa', 'attachments', 'createdAt', 'updatedAt'])
         && data.id is int && data.id > 0
         && data.ownerId is string && data.ownerId.size() <= 128 && data.ownerId == userId
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 240
@@ -113,6 +113,7 @@ service cloud.firestore {
           && data.comments[0].date is string && data.comments[0].date.size() <= 60
         ))
         && data.due is string && data.due.size() <= 32
+        && (!('empresa' in data) || (data.empresa is string && data.empresa in ['print_band', 'ag_comercio']))
         && isValidAttachmentList(data.attachments)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -134,12 +135,13 @@ service cloud.firestore {
 
     function isValidAtaARP(data, userId) {
       return data.keys().hasAll(['id', 'ownerId', 'numero', 'orgao', 'objeto', 'adesao', 'valorTotal', 'saldoCarona', 'vigenca', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'ownerId', 'numero', 'orgao', 'uf', 'objeto', 'adesao', 'valorTotal', 'saldoCarona', 'vigenca', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'numero', 'orgao', 'uf', 'empresa', 'objeto', 'adesao', 'valorTotal', 'saldoCarona', 'vigenca', 'createdAt', 'updatedAt'])
         && data.id is int && data.id > 0
         && data.ownerId is string && data.ownerId.size() <= 128 && data.ownerId == userId
         && data.numero is string && data.numero.size() >= 1 && data.numero.size() <= 100
         && data.orgao is string && data.orgao.size() >= 1 && data.orgao.size() <= 200
         && (!('uf' in data) || (data.uf is string && data.uf.size() <= 2))
+        && (!('empresa' in data) || (data.empresa is string && data.empresa in ['print_band', 'ag_comercio']))
         && data.objeto is string && data.objeto.size() <= 500
         && data.adesao is string && data.adesao in ['COM', 'SEM']
         && (data.valorTotal is int || data.valorTotal is float) && data.valorTotal >= 0
@@ -151,7 +153,7 @@ service cloud.firestore {
 
     function isValidEmpenhoItem(data, userId) {
       return data.keys().hasAll(['id', 'ownerId', 'numero', 'tipo', 'ataId', 'orgao', 'valor', 'prazo', 'status', 'attachments', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'ownerId', 'numero', 'tipo', 'ataId', 'orgao', 'valor', 'prazo', 'dataVenda', 'status', 'attachments', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'numero', 'tipo', 'ataId', 'orgao', 'valor', 'prazo', 'dataVenda', 'empresa', 'status', 'attachments', 'createdAt', 'updatedAt'])
         && data.id is int && data.id > 0
         && data.ownerId is string && data.ownerId.size() <= 128 && data.ownerId == userId
         && data.numero is string && data.numero.size() >= 1 && data.numero.size() <= 100
@@ -161,6 +163,7 @@ service cloud.firestore {
         && (data.valor is int || data.valor is float) && data.valor >= 0
         && data.prazo is string && data.prazo.size() <= 32
         && (!('dataVenda' in data) || (data.dataVenda is string && data.dataVenda.size() <= 32))
+        && (!('empresa' in data) || (data.empresa is string && data.empresa in ['print_band', 'ag_comercio']))
         && data.status is string && data.status in ['Recebido', 'Em Separação', 'Faturado', 'Entregue', 'Pago']
         && isValidAttachmentList(data.attachments)
         && data.createdAt is timestamp
@@ -169,7 +172,7 @@ service cloud.firestore {
 
     function isValidContratoItem(data, userId) {
       return data.keys().hasAll(['id', 'ownerId', 'tipo', 'orgao', 'equipamento', 'franquia', 'valorMensal', 'vencimento', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'ownerId', 'tipo', 'orgao', 'equipamento', 'franquia', 'valorMensal', 'vencimento', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'tipo', 'orgao', 'equipamento', 'franquia', 'valorMensal', 'vencimento', 'empresa', 'createdAt', 'updatedAt'])
         && data.id is int && data.id > 0
         && data.ownerId is string && data.ownerId.size() <= 128 && data.ownerId == userId
         && data.tipo is string && data.tipo in ['Comodato', 'Aluguel']
@@ -178,19 +181,21 @@ service cloud.firestore {
         && data.franquia is string && data.franquia.size() <= 120
         && (data.valorMensal is int || data.valorMensal is float) && data.valorMensal >= 0
         && data.vencimento is string && data.vencimento.size() <= 32
+        && (!('empresa' in data) || (data.empresa is string && data.empresa in ['print_band', 'ag_comercio']))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
     function isValidAnexoItem(data, userId) {
       return data.keys().hasAll(['id', 'ownerId', 'nome', 'categoria', 'validade', 'link', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'ownerId', 'nome', 'categoria', 'validade', 'link', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'nome', 'categoria', 'validade', 'link', 'empresa', 'createdAt', 'updatedAt'])
         && data.id is int && data.id > 0
         && data.ownerId is string && data.ownerId.size() <= 128 && data.ownerId == userId
         && data.nome is string && data.nome.size() >= 1 && data.nome.size() <= 200
         && data.categoria is string && data.categoria.size() <= 100
         && data.validade is string && data.validade.size() <= 32
         && data.link is string && data.link.size() <= 500
+        && (!('empresa' in data) || (data.empresa is string && data.empresa in ['print_band', 'ag_comercio']))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -327,7 +332,8 @@ service cloud.firestore {
             || incoming().diff(existing()).affectedKeys().hasOnly(['desc', 'updatedAt'])
             || incoming().diff(existing()).affectedKeys().hasOnly(['due', 'updatedAt'])
             || incoming().diff(existing()).affectedKeys().hasOnly(['priority', 'updatedAt'])
-            || incoming().diff(existing()).affectedKeys().hasOnly(['title', 'desc', 'col', 'priority', 'labels', 'checklist', 'comments', 'due', 'attachments', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['empresa', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['title', 'desc', 'col', 'priority', 'labels', 'checklist', 'comments', 'due', 'empresa', 'attachments', 'updatedAt'])
           );
         allow delete: if isValidId(userId) && isValidId(cardId) && isOwner(userId) && existing().ownerId == request.auth.uid && parentWorkspaceExists(userId);
       }
@@ -369,7 +375,7 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && parentWorkspaceExists(userId)
-          && incoming().diff(existing()).affectedKeys().hasOnly(['numero', 'orgao', 'uf', 'objeto', 'adesao', 'valorTotal', 'saldoCarona', 'vigenca', 'updatedAt']);
+          && incoming().diff(existing()).affectedKeys().hasOnly(['numero', 'orgao', 'uf', 'empresa', 'objeto', 'adesao', 'valorTotal', 'saldoCarona', 'vigenca', 'updatedAt']);
         allow delete: if isValidId(userId) && isValidId(ataId) && isOwner(userId) && existing().ownerId == request.auth.uid && parentWorkspaceExists(userId);
       }
 
@@ -394,7 +400,7 @@ service cloud.firestore {
           && parentWorkspaceExists(userId)
           && (
             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
-            || incoming().diff(existing()).affectedKeys().hasOnly(['numero', 'tipo', 'ataId', 'orgao', 'valor', 'prazo', 'dataVenda', 'attachments', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['numero', 'tipo', 'ataId', 'orgao', 'valor', 'prazo', 'dataVenda', 'empresa', 'attachments', 'updatedAt'])
           );
         allow delete: if isValidId(userId) && isValidId(empenhoId) && isOwner(userId) && existing().ownerId == request.auth.uid && parentWorkspaceExists(userId);
       }
@@ -415,7 +421,7 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && parentWorkspaceExists(userId)
-          && incoming().diff(existing()).affectedKeys().hasOnly(['tipo', 'orgao', 'equipamento', 'franquia', 'valorMensal', 'vencimento', 'updatedAt']);
+          && incoming().diff(existing()).affectedKeys().hasOnly(['tipo', 'orgao', 'equipamento', 'franquia', 'valorMensal', 'vencimento', 'empresa', 'updatedAt']);
         allow delete: if isValidId(userId) && isValidId(contratoId) && isOwner(userId) && existing().ownerId == request.auth.uid && parentWorkspaceExists(userId);
       }
 
@@ -435,7 +441,7 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && parentWorkspaceExists(userId)
-          && incoming().diff(existing()).affectedKeys().hasOnly(['nome', 'categoria', 'validade', 'link', 'updatedAt']);
+          && incoming().diff(existing()).affectedKeys().hasOnly(['nome', 'categoria', 'validade', 'link', 'empresa', 'updatedAt']);
         allow delete: if isValidId(userId) && isValidId(anexoId) && isOwner(userId) && existing().ownerId == request.auth.uid && parentWorkspaceExists(userId);
       }
 

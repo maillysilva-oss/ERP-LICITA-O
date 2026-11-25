@@ -1,10 +1,20 @@
+import { useState } from 'react';
 import { ArrowRight, CheckCircle2, Paperclip, Pencil, Plus, Trash2 } from 'lucide-react';
-import { AppState, EMPENHO_STEPS } from '../types';
+import { AppState, EMPENHO_STEPS, EmpresaId } from '../types';
 import { formatBRL } from '../utils';
+import {
+  EmpresaBadge,
+  EmpresaFilterTabs,
+  EmpresaFilterValue,
+} from './EmpresaFilterTabs';
 
 interface EmpenhosViewProps {
   state: AppState;
-  onOpenModal: (type: 'empenho', editId?: number) => void;
+  onOpenModal: (
+    type: 'empenho',
+    editId?: number,
+    defaultEmpresa?: EmpresaId
+  ) => void;
   onDeleteEmpenho: (id: number) => void;
   onAdvanceEmpenho: (id: number) => void;
   onDownloadAttachment: (
@@ -21,6 +31,17 @@ export function EmpenhosView({
   onAdvanceEmpenho,
   onDownloadAttachment,
 }: EmpenhosViewProps) {
+  const [empresaFilter, setEmpresaFilter] =
+    useState<EmpresaFilterValue>('ALL');
+
+  const filteredEmpenhos =
+    empresaFilter === 'ALL'
+      ? state.empenhos
+      : state.empenhos.filter((e) => e.empresa === empresaFilter);
+
+  const defaultEmpresa =
+    empresaFilter === 'ALL' ? undefined : empresaFilter;
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -34,7 +55,7 @@ export function EmpenhosView({
         </div>
 
         <button
-          onClick={() => onOpenModal('empenho')}
+          onClick={() => onOpenModal('empenho', undefined, defaultEmpresa)}
           className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-orange-500 hover:bg-orange-400 text-xs font-semibold text-zinc-950 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
           <Plus className="w-3.5 h-3.5" />
@@ -42,22 +63,28 @@ export function EmpenhosView({
         </button>
       </div>
 
-      {state.empenhos.length === 0 ? (
+      <EmpresaFilterTabs
+        value={empresaFilter}
+        onChange={setEmpresaFilter}
+        items={state.empenhos}
+      />
+
+      {filteredEmpenhos.length === 0 ? (
         <div className="bg-[#121215] border border-zinc-800/90 rounded-xl px-6 py-14 text-center">
           <p className="text-sm text-zinc-400">
-            Nenhum empenho ou dispensa cadastrado ainda.
+            Nenhum empenho ou dispensa cadastrado para este filtro.
           </p>
           <button
-            onClick={() => onOpenModal('empenho')}
+            onClick={() => onOpenModal('empenho', undefined, defaultEmpresa)}
             className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-orange-500 hover:bg-orange-400 text-xs font-semibold text-zinc-950 transition-colors cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
-            Registrar Primeiro Processo
+            Registrar Processo
           </button>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {state.empenhos.map((e) => {
+          {filteredEmpenhos.map((e) => {
             const isPaid = e.status === 'Pago';
             const stepIndex = Math.max(0, EMPENHO_STEPS.indexOf(e.status));
             const linkedAta = state.atas.find(
@@ -92,6 +119,7 @@ export function EmpenhosView({
                           </span>
                         </>
                       )}
+                      <EmpresaBadge empresa={e.empresa} />
                     </div>
 
                     <div className="flex items-center gap-1 shrink-0">

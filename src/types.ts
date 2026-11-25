@@ -66,6 +66,30 @@ export interface CardComment {
   date: string;
 }
 
+export type EmpresaId = 'print_band' | 'ag_comercio';
+
+export interface EmpresaOption {
+  id: EmpresaId;
+  shortName: string;
+  fullName: string;
+  badgeCls: string;
+}
+
+export const EMPRESAS: EmpresaOption[] = [
+  {
+    id: 'print_band',
+    shortName: 'Print Band',
+    fullName: 'Print Band Produtos e Serviços para Saúde Eireli',
+    badgeCls: 'bg-orange-500/15 text-orange-300 border-orange-500/30',
+  },
+  {
+    id: 'ag_comercio',
+    shortName: 'AG Comércio',
+    fullName: 'AG Comércio de Máquinas e Equipamentos para Saúde',
+    badgeCls: 'bg-sky-500/15 text-sky-300 border-sky-500/30',
+  },
+];
+
 export interface KanbanCard {
   id: number;
   title: string;
@@ -76,6 +100,7 @@ export interface KanbanCard {
   checklist: ChecklistItem[];
   comments: CardComment[];
   due: string;
+  empresa?: EmpresaId;
   attachments: Attachment[];
 }
 
@@ -93,6 +118,7 @@ export interface AtaARP {
   numero: string;
   orgao: string;
   uf?: string;
+  empresa?: EmpresaId;
   objeto: string;
   adesao: 'COM' | 'SEM';
   valorTotal: number;
@@ -109,6 +135,7 @@ export interface EmpenhoItem {
   valor: number;
   prazo: string;
   dataVenda?: string;
+  empresa?: EmpresaId;
   status: string;
   attachments: Attachment[];
 }
@@ -121,6 +148,7 @@ export interface ContratoItem {
   franquia: string;
   valorMensal: number;
   vencimento: string;
+  empresa?: EmpresaId;
 }
 
 export interface AnexoItem {
@@ -129,6 +157,7 @@ export interface AnexoItem {
   categoria: string;
   validade: string;
   link: string;
+  empresa?: EmpresaId;
 }
 
 export interface FolderFile {

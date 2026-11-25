@@ -26,6 +26,7 @@ import {
   AppState,
   Attachment,
   EMPENHO_STEPS,
+  EmpresaId,
   LEVEL_TITLES,
   ModalType,
   TabId,
@@ -133,6 +134,9 @@ export default function App() {
 
   const [modalType, setModalType] = useState<ModalType>(initialRoute.modalType);
   const [editId, setEditId] = useState<number | null>(initialRoute.editId);
+  const [modalDefaultEmpresa, setModalDefaultEmpresa] = useState<
+    EmpresaId | undefined
+  >(undefined);
   const [detailCardId, setDetailCardId] = useState<number | null>(
     initialRoute.detailCardId
   );
@@ -303,6 +307,7 @@ export default function App() {
     setActiveTab(tab);
     setModalType('');
     setEditId(null);
+    setModalDefaultEmpresa(undefined);
     setDetailCardId(null);
     setMobileMenuOpen(false);
     syncUrl({ tab });
@@ -311,11 +316,13 @@ export default function App() {
   const openExecutorModal = (
     tab: TabId,
     type: ModalType,
-    targetEditId: number | null = null
+    targetEditId: number | null = null,
+    defaultEmpresa?: EmpresaId
   ) => {
     setActiveTab(tab);
     setDetailCardId(null);
     setEditId(targetEditId);
+    setModalDefaultEmpresa(defaultEmpresa);
     setModalType(type);
     syncUrl({ tab, modalType: type, editId: targetEditId });
   };
@@ -324,6 +331,7 @@ export default function App() {
     setActiveTab('kanban');
     setModalType('');
     setEditId(null);
+    setModalDefaultEmpresa(undefined);
     setDetailCardId(cardId);
     syncUrl({ tab: 'kanban', detailCardId: cardId });
   };
@@ -331,6 +339,7 @@ export default function App() {
   const closeActiveOverlay = () => {
     setModalType('');
     setEditId(null);
+    setModalDefaultEmpresa(undefined);
     setDetailCardId(null);
     syncUrl({ tab: activeTab });
   };
@@ -405,6 +414,7 @@ export default function App() {
   const handleLoadDemo = () => {
     setModalType('');
     setEditId(null);
+    setModalDefaultEmpresa(undefined);
     setDetailCardId(null);
     setDemoState(buildDemoState(createDefaultState()));
     setWorkspaceMode('demo');
@@ -417,6 +427,7 @@ export default function App() {
   const handleSwitchToWorkspace = () => {
     setModalType('');
     setEditId(null);
+    setModalDefaultEmpresa(undefined);
     setDetailCardId(null);
     setWorkspaceMode('workspace');
     syncUrl({ tab: activeTab });
@@ -439,6 +450,7 @@ export default function App() {
       setWorkspaceMode('workspace');
       setModalType('');
       setEditId(null);
+      setModalDefaultEmpresa(undefined);
       setDetailCardId(null);
       setConfirmResetOpen(false);
       syncUrl({ tab: activeTab });
@@ -531,7 +543,11 @@ export default function App() {
   };
 
   // ==================== KANBAN ACTIONS ====================
-  const handleQuickAddCard = (colId: string, title: string) => {
+  const handleQuickAddCard = (
+    colId: string,
+    title: string,
+    empresa?: EmpresaId
+  ) => {
     const uid = activeFirestoreUid;
     const newId = Date.now();
     const newCard = {
@@ -544,6 +560,7 @@ export default function App() {
       checklist: [],
       comments: [],
       due: '',
+      empresa: empresa || ('print_band' as EmpresaId),
       attachments: [],
     };
     triggerReward(25, 10, `Cartão criado: ${title}`, false, (prev) => ({
@@ -666,14 +683,23 @@ export default function App() {
 
   const handleUpdateCardField = (
     cardId: number,
-    field: 'title' | 'desc' | 'due' | 'priority',
+    field: 'title' | 'desc' | 'due' | 'priority' | 'empresa',
     value: string
   ) => {
     const uid = activeFirestoreUid;
     const target = state.kanban.find((c) => c.id === cardId);
     if (!target) return;
 
-    const updatedCard = { ...target, [field]: value };
+    const updatedCard =
+      field === 'empresa'
+        ? {
+            ...target,
+            empresa: (value === 'ag_comercio'
+              ? 'ag_comercio'
+              : 'print_band') as EmpresaId,
+          }
+        : { ...target, [field]: value };
+
     setState((prev) => ({
       ...prev,
       kanban: prev.kanban.map((c) => (c.id === cardId ? updatedCard : c)),
@@ -1050,6 +1076,9 @@ export default function App() {
   };
 
   // ==================== MODAL SUBMIT ====================
+  const cleanFormEmpresa = (val?: string): EmpresaId =>
+    val === 'ag_comercio' ? 'ag_comercio' : 'print_band';
+
   const handleFormSubmit = (
     type: ModalType,
     data: Record<string, string>,
@@ -1060,6 +1089,7 @@ export default function App() {
     const uid = activeFirestoreUid;
     setModalType('');
     setEditId(null);
+    setModalDefaultEmpresa(undefined);
     syncUrl({ tab: activeTab });
 
     if (type === 'kanban-col') {
@@ -1107,6 +1137,7 @@ export default function App() {
     }
 
     if (type === 'kanban') {
+      const empresa = cleanFormEmpresa(data.empresa);
       if (currentEditId) {
         const existingCard = state.kanban.find((k) => k.id === currentEditId);
         if (!existingCard) return;
@@ -1117,6 +1148,7 @@ export default function App() {
           col: data.col,
           priority: data.priority,
           due: data.due || '',
+          empresa,
           labels: kanbanExtras ? kanbanExtras.labels : existingCard.labels,
           checklist: kanbanExtras
             ? kanbanExtras.checklist
@@ -1141,6 +1173,7 @@ export default function App() {
             col: payload.col,
             priority: payload.priority,
             due: payload.due,
+            empresa: payload.empresa,
             labels: payload.labels,
             checklist: payload.checklist,
             comments: payload.comments,
@@ -1167,6 +1200,7 @@ export default function App() {
         checklist: kanbanExtras ? kanbanExtras.checklist : [],
         comments: kanbanExtras ? kanbanExtras.comments : [],
         due: data.due || '',
+        empresa,
         attachments,
       };
 
@@ -1209,11 +1243,13 @@ export default function App() {
       const valorTotal = Number(data.valorTotal || 0);
       const adesao = (data.adesao === 'SEM' ? 'SEM' : 'COM') as 'COM' | 'SEM';
       const uf = (data.uf || inferUFFromText(data.orgao) || '').toUpperCase();
+      const empresa = cleanFormEmpresa(data.empresa);
       const newAta = {
         id: Date.now(),
         numero: data.numero,
         orgao: data.orgao,
         uf,
+        empresa,
         objeto: data.objeto || '',
         adesao,
         valorTotal,
@@ -1235,6 +1271,7 @@ export default function App() {
 
     if (type === 'empenho') {
       const valor = Number(data.valor || 0);
+      const empresa = cleanFormEmpresa(data.empresa);
       if (currentEditId) {
         const existingEmpenho = state.empenhos.find(
           (e) => e.id === currentEditId
@@ -1251,6 +1288,7 @@ export default function App() {
           valor,
           prazo: data.prazo || '',
           dataVenda: data.dataVenda || existingEmpenho.dataVenda || fmtDate(0),
+          empresa,
           attachments,
         };
         setState((prev) => ({
@@ -1270,6 +1308,7 @@ export default function App() {
             valor: payload.valor,
             prazo: payload.prazo,
             dataVenda: payload.dataVenda,
+            empresa: payload.empresa,
             attachments: payload.attachments,
           }).catch(reportAsyncError);
         }
@@ -1287,6 +1326,7 @@ export default function App() {
         valor,
         prazo: data.prazo || '',
         dataVenda: data.dataVenda || fmtDate(0),
+        empresa,
         status: 'Recebido',
         attachments,
       };
@@ -1304,6 +1344,7 @@ export default function App() {
     }
 
     if (type === 'contrato') {
+      const empresa = cleanFormEmpresa(data.empresa);
       const newContrato = {
         id: Date.now(),
         tipo: (data.tipo === 'Aluguel' ? 'Aluguel' : 'Comodato') as
@@ -1314,6 +1355,7 @@ export default function App() {
         franquia: data.franquia || '',
         valorMensal: Number(data.valorMensal || 0),
         vencimento: data.vencimento || '',
+        empresa,
       };
       triggerReward(40, 20, 'Contrato cadastrado', false, (prev) => ({
         ...prev,
@@ -1329,12 +1371,14 @@ export default function App() {
     }
 
     if (type === 'anexo') {
+      const empresa = cleanFormEmpresa(data.empresa);
       const newAnexo = {
         id: Date.now(),
         nome: data.nome,
         categoria: data.categoria,
         validade: data.validade || '',
         link: data.link || '',
+        empresa,
       };
       triggerReward(40, 20, 'Documento salvo no cofre', false, (prev) => ({
         ...prev,
@@ -1670,7 +1714,9 @@ export default function App() {
           {activeTab === 'kanban' && (
             <KanbanView
               state={state}
-              onOpenModal={(type) => openExecutorModal('kanban', type)}
+              onOpenModal={(type, emp) =>
+                openExecutorModal('kanban', type, null, emp)
+              }
               onOpenCardDetail={(id) => openCardDetailRoute(id)}
               onQuickAddCard={handleQuickAddCard}
               onDeleteCol={handleDeleteKanbanCol}
@@ -1691,7 +1737,9 @@ export default function App() {
           {activeTab === 'atas' && (
             <AtasView
               state={state}
-              onOpenModal={(type) => openExecutorModal('atas', type)}
+              onOpenModal={(type, emp) =>
+                openExecutorModal('atas', type, null, emp)
+              }
               onDeleteAta={(id) => handleDeleteItem('atas', id)}
             />
           )}
@@ -1699,8 +1747,8 @@ export default function App() {
           {activeTab === 'empenhos' && (
             <EmpenhosView
               state={state}
-              onOpenModal={(type, id) =>
-                openExecutorModal('empenhos', type, id ?? null)
+              onOpenModal={(type, id, emp) =>
+                openExecutorModal('empenhos', type, id ?? null, emp)
               }
               onDeleteEmpenho={(id) => handleDeleteItem('empenhos', id)}
               onAdvanceEmpenho={handleAdvanceEmpenho}
@@ -1711,7 +1759,9 @@ export default function App() {
           {activeTab === 'contratos' && (
             <ContratosView
               state={state}
-              onOpenModal={(type) => openExecutorModal('contratos', type)}
+              onOpenModal={(type, emp) =>
+                openExecutorModal('contratos', type, null, emp)
+              }
               onDeleteContrato={(id) => handleDeleteItem('contratos', id)}
             />
           )}
@@ -1738,7 +1788,9 @@ export default function App() {
           {activeTab === 'anexos' && (
             <AnexosView
               state={state}
-              onOpenModal={(type) => openExecutorModal('anexos', type)}
+              onOpenModal={(type, emp) =>
+                openExecutorModal('anexos', type, null, emp)
+              }
               onDeleteAnexo={(id) => handleDeleteItem('anexos', id)}
             />
           )}
@@ -1750,6 +1802,7 @@ export default function App() {
         <EntityFormModal
           modalType={modalType}
           editId={editId}
+          defaultEmpresa={modalDefaultEmpresa}
           state={state}
           onClose={closeActiveOverlay}
           onSubmit={handleFormSubmit}
