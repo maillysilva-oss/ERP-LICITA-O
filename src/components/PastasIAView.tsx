@@ -1,4 +1,4 @@
-import { ChangeEvent, Fragment, ReactNode, useRef, useState } from 'react';
+import { ChangeEvent, DragEvent, Fragment, ReactNode, useRef, useState } from 'react';
 import {
   Bot,
   FileText,
@@ -8,9 +8,15 @@ import {
   Send,
   Sparkles,
   Trash2,
+  Upload,
 } from 'lucide-react';
 import { AppState } from '../types';
-import { buildSmartEditalContext, searchEditaisLocally } from '../utils';
+import {
+  buildSmartEditalContext,
+  DroppedFileItem,
+  extractDroppedFiles,
+  searchEditaisLocally,
+} from '../utils';
 
 interface ChatMessage {
   id: number;
@@ -21,7 +27,9 @@ interface ChatMessage {
 
 interface PastasIAViewProps {
   state: AppState;
-  onUploadFiles: (files: FileList | null) => Promise<void>;
+  onUploadFiles: (
+    files: FileList | File[] | DroppedFileItem[] | null
+  ) => Promise<void>;
   onRemoveFolderFile: (id: number) => void;
 }
 
@@ -125,7 +133,10 @@ export function PastasIAView({
   const [deepAnalysis, setDeepAnalysis] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([INITIAL_MESSAGE]);
 
+  const [isDraggingFiles, setIsDraggingFiles] = useState(false);
+
   const chatEndRef = useRef<HTMLDivElement>(null);
+  const dragDepthRef = useRef(0);
   const folders = [...new Set(state.folderFiles.map((f) => f.folder))];
 
   const scrollToBottom = () => {
@@ -138,6 +149,46 @@ export function PastasIAView({
   const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
     await onUploadFiles(e.target.files);
     e.target.value = '';
+  };
+
+  const hasDraggedFiles = (e: DragEvent<HTMLElement>) =>
+    Array.from(e.dataTransfer?.types || []).includes('Files');
+
+  const handleDragEnter = (e: DragEvent<HTMLDivElement>) => {
+    if (!hasDraggedFiles(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    dragDepthRef.current += 1;
+    setIsDraggingFiles(true);
+  };
+
+  const handleDragOver = (e: DragEvent<HTMLDivElement>) => {
+    if (!hasDraggedFiles(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.dataTransfer.dropEffect = 'copy';
+  };
+
+  const handleDragLeave = (e: DragEvent<HTMLDivElement>) => {
+    if (!hasDraggedFiles(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) {
+      setIsDraggingFiles(false);
+    }
+  };
+
+  const handleDrop = async (e: DragEvent<HTMLDivElement>) => {
+    if (!hasDraggedFiles(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    dragDepthRef.current = 0;
+    setIsDraggingFiles(false);
+    const dropped = await extractDroppedFiles(e.dataTransfer);
+    if (dropped.length > 0) {
+      await onUploadFiles(dropped);
+    }
   };
 
   const askAI = async (customQ?: string) => {
@@ -289,7 +340,27 @@ export function PastasIAView({
   };
 
   return (
-    <div className="space-y-5">
+    <div
+      className="space-y-5 relative"
+      onDragEnter={handleDragEnter}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={(e) => void handleDrop(e)}
+    >
+      {isDraggingFiles && (
+        <div className="fixed inset-0 z-40 bg-zinc-950/80 backdrop-blur-xs flex items-center justify-center p-6 pointer-events-none">
+          <div className="max-w-md w-full rounded-2xl border-2 border-dashed border-orange-500 bg-[#121215] p-8 text-center shadow-2xl">
+            <Upload className="w-10 h-10 text-orange-400 mx-auto mb-3 animate-bounce" />
+            <p className="text-base font-bold text-zinc-50">
+              Solte arquivos ou pastas aqui
+            </p>
+            <p className="text-xs text-zinc-400 mt-1">
+              Os editais serão anexados e indexados automaticamente para a IA.
+            </p>
+          </div>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-lg font-bold text-zinc-50">
@@ -362,10 +433,17 @@ export function PastasIAView({
             ))}
           </select>
 
-          <div className="divide-y divide-zinc-800/70 overflow-y-auto max-h-[420px] flex-1">
+          <div className="mb-3 rounded-lg border border-dashed border-zinc-700/80 bg-zinc-900/50 px-3 py-2.5 text-center">
+            <p className="text-[11px] font-medium text-zinc-300 inline-flex items-center justify-center gap-1.5">
+              <Upload className="w-3.5 h-3.5 text-orange-400 shrink-0" />
+              Arraste arquivos ou pastas para cá para anexar na hora
+            </p>
+          </div>
+
+          <div className="divide-y divide-zinc-800/70 overflow-y-auto max-h-[380px] flex-1">
             {state.folderFiles.length === 0 ? (
               <p className="text-xs text-zinc-500 py-8 text-center">
-                Nenhuma pasta carregada ainda. Selecione sua pasta de editais acima.
+                Nenhuma pasta carregada ainda. Arraste arquivos/pastas para esta área ou use os botões acima.
               </p>
             ) : (
               state.folderFiles.map((f) => (

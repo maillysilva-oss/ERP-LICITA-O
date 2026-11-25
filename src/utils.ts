@@ -180,8 +180,124 @@ export function playDopamineSound(soundEnabled: boolean, type: 'xp' | 'win' = 'x
   }
 }
 
+export interface DroppedFileItem {
+  file: File;
+  relativePath: string;
+}
+
+interface WebkitFileEntry {
+  isFile: boolean;
+  isDirectory: boolean;
+  name: string;
+  file?: (success: (f: File) => void, error?: (err: unknown) => void) => void;
+  createReader?: () => {
+    readEntries: (
+      success: (entries: WebkitFileEntry[]) => void,
+      error?: (err: unknown) => void
+    ) => void;
+  };
+}
+
+function readAllDirectoryEntries(
+  reader: NonNullable<ReturnType<NonNullable<WebkitFileEntry['createReader']>>>
+): Promise<WebkitFileEntry[]> {
+  return new Promise((resolve) => {
+    const all: WebkitFileEntry[] = [];
+    const readBatch = () => {
+      reader.readEntries(
+        (entries) => {
+          if (!entries.length) {
+            resolve(all);
+          } else {
+            all.push(...entries);
+            readBatch();
+          }
+        },
+        () => resolve(all)
+      );
+    };
+    readBatch();
+  });
+}
+
+function isIgnoredSystemFile(name: string): boolean {
+  return (
+    name === '.DS_Store' ||
+    name === 'Thumbs.db' ||
+    name === 'desktop.ini' ||
+    name.startsWith('~$')
+  );
+}
+
+async function collectEntryFiles(
+  entry: WebkitFileEntry,
+  parentPath = ''
+): Promise<DroppedFileItem[]> {
+  if (entry.isFile && entry.file) {
+    return new Promise((resolve) => {
+      entry.file!(
+        (file) => {
+          if (isIgnoredSystemFile(file.name)) {
+            resolve([]);
+            return;
+          }
+          const rel = parentPath ? `${parentPath}/${file.name}` : file.name;
+          resolve([{ file, relativePath: rel }]);
+        },
+        () => resolve([])
+      );
+    });
+  }
+
+  if (entry.isDirectory && entry.createReader) {
+    const dirPath = parentPath ? `${parentPath}/${entry.name}` : entry.name;
+    const entries = await readAllDirectoryEntries(entry.createReader());
+    const nested = await Promise.all(
+      entries.map((child) => collectEntryFiles(child, dirPath))
+    );
+    return nested.flat();
+  }
+
+  return [];
+}
+
+export async function extractDroppedFiles(
+  dataTransfer: DataTransfer | null
+): Promise<DroppedFileItem[]> {
+  if (!dataTransfer) return [];
+
+  const items = Array.from(dataTransfer.items || []);
+  const fallbackFiles = Array.from(dataTransfer.files || []);
+  const entries = items
+    .map((item) => {
+      const withEntry = item as DataTransferItem & {
+        webkitGetAsEntry?: () => unknown;
+      };
+      return withEntry.webkitGetAsEntry
+        ? (withEntry.webkitGetAsEntry() as WebkitFileEntry | null)
+        : null;
+    })
+    .filter((entry): entry is WebkitFileEntry => Boolean(entry));
+
+  if (entries.length > 0) {
+    const collected = (
+      await Promise.all(entries.map((entry) => collectEntryFiles(entry)))
+    ).flat();
+    if (collected.length > 0) return collected;
+  }
+
+  return fallbackFiles
+    .filter((f) => !isIgnoredSystemFile(f.name))
+    .map((file) => ({
+      file,
+      relativePath:
+        (file as File & { webkitRelativePath?: string }).webkitRelativePath ||
+        file.name,
+    }));
+}
+
 export function readFilesAsAttachments(
-  fileList: FileList | null
+  fileList: FileList | File[] | null
 ): Promise<Attachment[]> {
   return Promise.all(
     Array.from(fileList || []).map(

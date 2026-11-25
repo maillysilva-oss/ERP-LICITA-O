@@ -1,4 +1,4 @@
-import { ChangeEvent, useState } from 'react';
+import { ChangeEvent, DragEvent, useRef, useState } from 'react';
 import {
   Calendar,
   CheckSquare,
@@ -10,9 +10,11 @@ import {
   Plus,
   Tag,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 import { KanbanCard, KanbanCol, TRELLO_LABELS } from '../types';
+import { extractDroppedFiles } from '../utils';
 
 interface TrelloCardModalProps {
   card: KanbanCard;
@@ -31,7 +33,10 @@ interface TrelloCardModalProps {
   onAddComment: (cardId: number, text: string) => void;
   onDeleteComment: (cardId: number, commentId: number) => void;
   onMoveCard: (cardId: number, targetCol: string) => void;
-  onAttachFiles: (cardId: number, files: FileList | null) => Promise<void>;
+  onAttachFiles: (
+    cardId: number,
+    files: FileList | File[] | null
+  ) => Promise<void>;
   onDeleteAttachment: (cardId: number, attIdx: number) => void;
   onDownloadAttachment: (cardId: number, attIdx: number) => void;
   onOpenFullEdit: (cardId: number) => void;
@@ -59,6 +64,8 @@ export function TrelloCardModal({
 }: TrelloCardModalProps) {
   const [newCheck, setNewCheck] = useState('');
   const [newComment, setNewComment] = useState('');
+  const [isDraggingFiles, setIsDraggingFiles] = useState(false);
+  const dragDepthRef = useRef(0);
 
   const checklist = card.checklist || [];
   const totalChecks = checklist.length;
@@ -87,14 +94,65 @@ export function TrelloCardModal({
     e.target.value = '';
   };
 
+  const hasDraggedFiles = (e: DragEvent<HTMLElement>) =>
+    Array.from(e.dataTransfer?.types || []).includes('Files');
+
+  const handleDragEnter = (e: DragEvent<HTMLDivElement>) => {
+    if (!hasDraggedFiles(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    dragDepthRef.current += 1;
+    setIsDraggingFiles(true);
+  };
+
+  const handleDragOver = (e: DragEvent<HTMLDivElement>) => {
+    if (!hasDraggedFiles(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.dataTransfer.dropEffect = 'copy';
+  };
+
+  const handleDragLeave = (e: DragEvent<HTMLDivElement>) => {
+    if (!hasDraggedFiles(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) {
+      setIsDraggingFiles(false);
+    }
+  };
+
+  const handleDrop = async (e: DragEvent<HTMLDivElement>) => {
+    if (!hasDraggedFiles(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    dragDepthRef.current = 0;
+    setIsDraggingFiles(false);
+    const dropped = await extractDroppedFiles(e.dataTransfer);
+    if (dropped.length > 0) {
+      await onAttachFiles(
+        card.id,
+        dropped.map((d) => d.file)
+      );
+    }
+  };
+
   return (
     <div
+      onDragEnter={handleDragEnter}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={(e) => void handleDrop(e)}
       className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="bg-[#121215] border border-zinc-800 rounded-xl max-w-2xl w-full p-6 shadow-2xl my-auto">
+      <div
+        className={`relative bg-[#121215] border rounded-xl max-w-2xl w-full p-6 shadow-2xl my-auto transition-colors ${
+          isDraggingFiles ? 'border-orange-500 ring-2 ring-orange-500/30' : 'border-zinc-800'
+        }`}
+      >
         <div className="flex items-start justify-between gap-4 pb-4 border-b border-zinc-800/80">
           <div className="flex-1 min-w-0">
             <span className="text-xs font-semibold text-orange-400 block mb-1">
@@ -383,6 +441,20 @@ export function TrelloCardModal({
                     onChange={handleFileAttach}
                   />
                 </label>
+              </div>
+              <div
+                className={`rounded-lg border border-dashed p-2.5 text-center mb-2 transition-colors ${
+                  isDraggingFiles
+                    ? 'border-orange-500 bg-orange-500/15 text-orange-200'
+                    : 'border-zinc-700/80 bg-zinc-950/60 text-zinc-400'
+                }`}
+              >
+                <p className="text-[11px] font-medium inline-flex items-center justify-center gap-1.5">
+                  <Upload className="w-3 h-3 text-orange-400 shrink-0" />
+                  {isDraggingFiles
+                    ? 'Solte para anexar agora!'
+                    : 'Arraste e solte arquivos aqui'}
+                </p>
               </div>
               <div className="space-y-1 max-h-28 overflow-y-auto">
                 {attachments.length > 0 ? (

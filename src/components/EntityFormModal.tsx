@@ -1,4 +1,4 @@
-import { ChangeEvent, FormEvent, useState } from 'react';
+import { ChangeEvent, DragEvent, FormEvent, useRef, useState } from 'react';
 import {
   CheckSquare,
   ListChecks,
@@ -6,6 +6,7 @@ import {
   Paperclip,
   Plus,
   Tag,
+  Upload,
   X,
 } from 'lucide-react';
 import {
@@ -17,7 +18,12 @@ import {
   ModalType,
   TRELLO_LABELS,
 } from '../types';
-import { fmtDate, inferUFFromText, readFilesAsAttachments } from '../utils';
+import {
+  extractDroppedFiles,
+  fmtDate,
+  inferUFFromText,
+  readFilesAsAttachments,
+} from '../utils';
 
 export interface KanbanFormExtras {
   labels: string[];
@@ -78,6 +84,10 @@ export function EntityFormModal({
   );
   const [ataUf, setAtaUf] = useState<string>('');
   const [ataUfManual, setAtaUfManual] = useState<boolean>(false);
+  const [anexoNome, setAnexoNome] = useState<string>('');
+  const [anexoLink, setAnexoLink] = useState<string>('');
+  const [isDraggingFiles, setIsDraggingFiles] = useState<boolean>(false);
+  const dragDepthRef = useRef(0);
 
   if (!modalType) return null;
 
@@ -85,10 +95,72 @@ export function EntityFormModal({
     'w-full bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2 text-xs sm:text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-orange-500 mt-1';
   const labelCls = 'text-xs font-semibold text-zinc-300 block';
 
-  const handleFileAttach = async (e: ChangeEvent<HTMLInputElement>) => {
-    const added = await readFilesAsAttachments(e.target.files);
+  const supportsFileDrop =
+    modalType === 'kanban' || modalType === 'empenho' || modalType === 'anexo';
+
+  const attachIncomingFiles = async (files: FileList | File[] | null) => {
+    if (!files) return;
+    const fileArr = Array.from(files);
+    if (!fileArr.length) return;
+
+    if (modalType === 'anexo') {
+      const firstFile = fileArr[0];
+      setAnexoLink(firstFile.name);
+      if (!anexoNome.trim()) {
+        const cleanTitle = firstFile.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
+        setAnexoNome(cleanTitle);
+      }
+      return;
+    }
+
+    const added = await readFilesAsAttachments(fileArr);
     setAttachments((prev) => [...prev, ...added]);
+  };
+
+  const handleFileAttach = async (e: ChangeEvent<HTMLInputElement>) => {
+    await attachIncomingFiles(e.target.files);
     e.target.value = '';
+  };
+
+  const hasDraggedFiles = (e: DragEvent<HTMLElement>) =>
+    supportsFileDrop &&
+    Array.from(e.dataTransfer?.types || []).includes('Files');
+
+  const handleDragEnter = (e: DragEvent<HTMLDivElement>) => {
+    if (!hasDraggedFiles(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    dragDepthRef.current += 1;
+    setIsDraggingFiles(true);
+  };
+
+  const handleDragOver = (e: DragEvent<HTMLDivElement>) => {
+    if (!hasDraggedFiles(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.dataTransfer.dropEffect = 'copy';
+  };
+
+  const handleDragLeave = (e: DragEvent<HTMLDivElement>) => {
+    if (!hasDraggedFiles(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) {
+      setIsDraggingFiles(false);
+    }
+  };
+
+  const handleDrop = async (e: DragEvent<HTMLDivElement>) => {
+    if (!hasDraggedFiles(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    dragDepthRef.current = 0;
+    setIsDraggingFiles(false);
+    const dropped = await extractDroppedFiles(e.dataTransfer);
+    if (dropped.length > 0) {
+      await attachIncomingFiles(dropped.map((d) => d.file));
+    }
   };
 
   const toggleLabel = (labelId: string) => {
@@ -167,7 +239,13 @@ export function EntityFormModal({
   };
 
   const renderAttachmentBlock = (labelText: string) => (
-    <div className="p-3.5 rounded-lg bg-zinc-900/60 border border-dashed border-zinc-800 space-y-2">
+    <div
+      className={`p-3.5 rounded-lg border border-dashed space-y-2 transition-colors ${
+        isDraggingFiles
+          ? 'bg-orange-500/10 border-orange-500'
+          : 'bg-zinc-900/60 border-zinc-800'
+      }`}
+    >
       <div className="flex items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-300">
           <Paperclip className="w-3.5 h-3.5 text-orange-400" />
@@ -184,6 +262,13 @@ export function EntityFormModal({
           />
         </label>
       </div>
+
+      <p className="text-[11px] text-zinc-400 inline-flex items-center gap-1.5">
+        <Upload className="w-3 h-3 text-orange-400 shrink-0" />
+        {isDraggingFiles
+          ? 'Solte o arquivo aqui para anexar automaticamente!'
+          : 'Arraste e solte arquivos aqui para anexar na hora, ou clique no botão acima.'}
+      </p>
 
       {attachments.length === 0 ? (
         <p className="text-[11px] text-zinc-500">
@@ -218,14 +303,20 @@ export function EntityFormModal({
 
   return (
     <div
+      onDragEnter={handleDragEnter}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={(e) => void handleDrop(e)}
       className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <div
-        className={`bg-[#121215] border border-zinc-800 rounded-xl w-full p-6 shadow-2xl my-auto ${
+        className={`bg-[#121215] border rounded-xl w-full p-6 shadow-2xl my-auto transition-colors ${
           modalType === 'kanban' ? 'max-w-2xl' : 'max-w-lg'
+        } ${
+          isDraggingFiles ? 'border-orange-500 ring-2 ring-orange-500/30' : 'border-zinc-800'
         }`}
       >
         <div className="flex items-center justify-between pb-3 mb-4 border-b border-zinc-800/80">
@@ -862,11 +953,36 @@ export function EntityFormModal({
 
           {modalType === 'anexo' && (
             <>
+              <div
+                className={`p-3 rounded-lg border border-dashed flex items-center justify-between gap-2 transition-colors ${
+                  isDraggingFiles
+                    ? 'bg-orange-500/10 border-orange-500'
+                    : 'bg-zinc-900/60 border-zinc-800'
+                }`}
+              >
+                <span className="text-[11px] text-zinc-300 inline-flex items-center gap-1.5">
+                  <Upload className="w-3.5 h-3.5 text-orange-400 shrink-0" />
+                  {isDraggingFiles
+                    ? 'Solte o documento aqui!'
+                    : 'Arraste a certidão/arquivo aqui para preencher automaticamente'}
+                </span>
+                <label className="cursor-pointer inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-orange-500/15 hover:bg-orange-500/25 border border-orange-500/30 text-orange-300 text-xs font-semibold shrink-0">
+                  <Plus className="w-3 h-3" />
+                  Selecionar
+                  <input
+                    type="file"
+                    className="hidden"
+                    onChange={handleFileAttach}
+                  />
+                </label>
+              </div>
               <div>
                 <label className={labelCls}>Nome do Documento</label>
                 <input
                   name="nome"
                   required
+                  value={anexoNome}
+                  onChange={(e) => setAnexoNome(e.target.value)}
                   className={inputCls}
                   placeholder="Ex: CND Estadual PR"
                 />
@@ -900,6 +1016,8 @@ export function EntityFormModal({
                 <label className={labelCls}>Nome / Referência do Arquivo</label>
                 <input
                   name="link"
+                  value={anexoLink}
+                  onChange={(e) => setAnexoLink(e.target.value)}
                   className={inputCls}
                   placeholder="cnd_estadual.pdf"
                 />

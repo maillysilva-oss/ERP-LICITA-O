@@ -33,6 +33,7 @@ import {
 import {
   buildDemoState,
   createDefaultState,
+  DroppedFileItem,
   extractFileText,
   fmtDate,
   getAllDeadlines,
@@ -865,7 +866,10 @@ export default function App() {
     }
   };
 
-  const handleAttachToCard = async (cardId: number, files: FileList | null) => {
+  const handleAttachToCard = async (
+    cardId: number,
+    files: FileList | File[] | null
+  ) => {
     const uid = activeFirestoreUid;
     const card = state.kanban.find((c) => c.id === cardId);
     const added = await readFilesAsAttachments(files);
@@ -982,18 +986,31 @@ export default function App() {
   };
 
   // ==================== FOLDER UPLOAD ====================
-  const handleFolderUpload = async (fileList: FileList | null) => {
+  const handleFolderUpload = async (
+    fileList: FileList | File[] | DroppedFileItem[] | null
+  ) => {
     const uid = activeFirestoreUid;
-    const files = Array.from(fileList || []);
-    if (!files.length) return;
-    showToast(`Indexando ${files.length} arquivo(s)...`);
+    if (!fileList) return;
+    const rawItems = Array.isArray(fileList) ? fileList : Array.from(fileList);
+    if (!rawItems.length) return;
+
+    const normalizedItems: DroppedFileItem[] = rawItems.map((entry) => {
+      if ('file' in entry && entry.file instanceof File) {
+        return entry;
+      }
+      const f = entry as File & { webkitRelativePath?: string };
+      return {
+        file: f,
+        relativePath: f.webkitRelativePath || f.name,
+      };
+    });
+
+    showToast(`Indexando ${normalizedItems.length} arquivo(s)...`);
 
     const baseId = Math.floor(Date.now() * 100);
     const parsedFiles = await Promise.all(
-      files.map(async (file, idx) => {
-        const relPath =
-          (file as File & { webkitRelativePath?: string }).webkitRelativePath ||
-          file.name;
+      normalizedItems.map(async ({ file, relativePath }, idx) => {
+        const relPath = relativePath || file.name;
         const text = await extractFileText(file);
         return {
           id: baseId + idx + 1,
