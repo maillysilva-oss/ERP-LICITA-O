@@ -236,7 +236,7 @@ export function EntityFormModal({
 
   const titleMap: Record<Exclude<ModalType, ''>, string> = {
     'kanban-col': 'Nova Lista no Quadro Trello',
-    missao: 'Nova Missão Diária',
+    missao: 'Nova Tarefa Diária',
     kanban: existingKanban
       ? 'Editar Cartão do Trello'
       : 'Novo Cartão no Quadro Trello',
@@ -385,7 +385,7 @@ export function EntityFormModal({
           {modalType === 'missao' && (
             <>
               <div>
-                <label className={labelCls}>Descrição da Missão</label>
+                <label className={labelCls}>Descrição da Tarefa</label>
                 <input
                   name="title"
                   required
@@ -393,31 +393,11 @@ export function EntityFormModal({
                   placeholder="Ex: Conferir lances no Compras.gov"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className={labelCls}>Recompensa XP</label>
-                  <input
-                    name="xp"
-                    type="number"
-                    defaultValue="60"
-                    className={`${inputCls} font-mono-num`}
-                  />
-                </div>
-                <div>
-                  <label className={labelCls}>PrintCoins</label>
-                  <input
-                    name="coins"
-                    type="number"
-                    defaultValue="25"
-                    className={`${inputCls} font-mono-num`}
-                  />
-                </div>
-              </div>
               <button
                 type="submit"
                 className="w-full py-2.5 rounded-lg bg-orange-500 hover:bg-orange-400 font-semibold text-sm text-zinc-950 transition-colors cursor-pointer"
               >
-                Salvar Missão
+                Salvar Tarefa
               </button>
             </>
           )}

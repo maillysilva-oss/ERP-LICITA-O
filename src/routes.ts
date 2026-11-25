@@ -18,10 +18,10 @@ export const TAB_ROUTES: Record<TabId, TabRouteMeta> = {
   },
   dashboard: {
     id: 'dashboard',
-    slug: 'painel-missoes',
-    path: '/painel-missoes',
-    label: 'Painel & Missões',
-    aliases: ['painel-missoes', 'painel-emissoes', 'painel', 'missoes', 'dashboard'],
+    slug: 'painel',
+    path: '/painel',
+    label: 'Painel & Tarefas',
+    aliases: ['painel', 'painel-tarefas', 'painel-gerencial', 'painel-missoes', 'painel-emissoes', 'missoes', 'dashboard'],
   },
   kanban: {
     id: 'kanban',

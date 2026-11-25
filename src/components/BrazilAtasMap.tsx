@@ -145,16 +145,16 @@ export function BrazilAtasMap({ atas, onOpenModal }: BrazilAtasMapProps) {
               const isSelected = selectedUF === uf;
               const hasAtas = Boolean(group);
 
-              let fill = '#18181b';
-              let stroke = '#27272a';
+              let fill = 'var(--map-empty-fill)';
+              let stroke = 'var(--map-empty-stroke)';
               if (hasAtas) {
                 fill = isSelected
                   ? 'rgba(249, 115, 22, 0.34)'
-                  : 'rgba(249, 115, 22, 0.16)';
+                  : 'rgba(249, 115, 22, 0.18)';
                 stroke = isSelected ? '#fb923c' : '#ea580c';
               } else if (isSelected) {
-                fill = '#27272a';
-                stroke = '#52525b';
+                fill = 'var(--map-selected-fill)';
+                stroke = 'var(--map-selected-stroke)';
               }
 
               return (
@@ -165,7 +165,7 @@ export function BrazilAtasMap({ atas, onOpenModal }: BrazilAtasMapProps) {
                   stroke={stroke}
                   strokeWidth={isSelected ? '1.8' : '1'}
                   onClick={() => setSelectedUF(uf)}
-                  className="transition-colors duration-150 cursor-pointer hover:brightness-125"
+                  className="transition-colors duration-150 cursor-pointer hover:brightness-110"
                 >
                   <title>
                     {loc.name} ({uf})
@@ -201,7 +201,7 @@ export function BrazilAtasMap({ atas, onOpenModal }: BrazilAtasMapProps) {
                   <circle
                     r={isSelected ? 10.5 : 8.5}
                     fill={isSelected ? '#fb923c' : '#f97316'}
-                    stroke="#09090b"
+                    stroke="var(--map-pin-stroke)"
                     strokeWidth="2"
                   />
                   {/* Count inside pin */}
@@ -219,10 +219,10 @@ export function BrazilAtasMap({ atas, onOpenModal }: BrazilAtasMapProps) {
                   <text
                     y={isSelected ? 21 : 18}
                     textAnchor="middle"
-                    fill="#fafafa"
+                    fill="var(--map-label-fill)"
                     fontSize="9.5"
                     fontWeight="700"
-                    stroke="#09090b"
+                    stroke="var(--map-label-stroke)"
                     strokeWidth="2.5"
                     paintOrder="stroke"
                     className="font-mono-num pointer-events-none"

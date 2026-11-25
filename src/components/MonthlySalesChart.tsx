@@ -249,7 +249,7 @@ export function MonthlySalesChart({ empenhos }: MonthlySalesChartProps) {
                     x2={svgW - padR}
                     y1={y}
                     y2={y}
-                    stroke="#27272a"
+                    stroke="var(--chart-grid)"
                     strokeDasharray={ratio === 0 ? undefined : '3 3'}
                     strokeWidth="1"
                   />
@@ -257,7 +257,7 @@ export function MonthlySalesChart({ empenhos }: MonthlySalesChartProps) {
                     x={padL - 8}
                     y={y + 3.5}
                     textAnchor="end"
-                    fill="#71717a"
+                    fill="var(--chart-axis)"
                     fontSize="10"
                     className="font-mono-num"
                   >
@@ -295,7 +295,7 @@ export function MonthlySalesChart({ empenhos }: MonthlySalesChartProps) {
                     y={padT}
                     width={colStep}
                     height={plotH}
-                    fill={isHovered ? 'rgba(255,255,255,0.03)' : 'transparent'}
+                    fill={isHovered ? 'var(--chart-hover-col)' : 'transparent'}
                     rx={4}
                   />
 
@@ -308,7 +308,7 @@ export function MonthlySalesChart({ empenhos }: MonthlySalesChartProps) {
                       height={barH}
                       rx={4}
                       fill={isHovered ? '#fb923c' : '#f97316'}
-                      fillOpacity={0.82}
+                      fillOpacity={0.85}
                     />
                   ) : (
                     <rect
@@ -317,7 +317,7 @@ export function MonthlySalesChart({ empenhos }: MonthlySalesChartProps) {
                       width={barWidth}
                       height={2}
                       rx={1}
-                      fill="#27272a"
+                      fill="var(--chart-grid)"
                     />
                   )}
 
@@ -339,7 +339,11 @@ export function MonthlySalesChart({ empenhos }: MonthlySalesChartProps) {
                     x={cx}
                     y={svgH - 10}
                     textAnchor="middle"
-                    fill={isHovered ? '#fafafa' : '#a1a1aa'}
+                    fill={
+                      isHovered
+                        ? 'var(--chart-label-active)'
+                        : 'var(--chart-label)'
+                    }
                     fontSize={monthsCount === 12 ? '9.5' : '10.5'}
                     fontWeight={isHovered ? '700' : '500'}
                     className="font-mono-num"
@@ -355,7 +359,7 @@ export function MonthlySalesChart({ empenhos }: MonthlySalesChartProps) {
               <>
                 <polyline
                   fill="none"
-                  stroke="#fdba74"
+                  stroke="var(--chart-trend-line)"
                   strokeWidth="2"
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -371,8 +375,8 @@ export function MonthlySalesChart({ empenhos }: MonthlySalesChartProps) {
                       cx={cx}
                       cy={cy}
                       r={isHovered ? 4.5 : 3}
-                      fill={isHovered ? '#ffffff' : '#f97316'}
-                      stroke="#121215"
+                      fill={isHovered ? 'var(--chart-dot-active)' : '#f97316'}
+                      stroke="var(--chart-dot-stroke)"
                       strokeWidth="1.5"
                       className="pointer-events-none"
                     />

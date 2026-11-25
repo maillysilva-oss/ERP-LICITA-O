@@ -5,7 +5,6 @@ import {
   AlertTriangle,
   Briefcase,
   CalendarDays,
-  Coins,
   Eye,
   FileCheck2,
   FolderSearch,
@@ -14,9 +13,11 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Moon,
   Printer,
   ScrollText,
   Sparkles,
+  Sun,
   Trash2,
   Volume2,
   VolumeX,
@@ -27,7 +28,6 @@ import {
   Attachment,
   EMPENHO_STEPS,
   EmpresaId,
-  LEVEL_TITLES,
   ModalType,
   TabId,
 } from './types';
@@ -60,7 +60,6 @@ import {
   subscribeUserWorkspace,
   updateSubDoc,
   updateWorkspaceSound,
-  updateWorkspaceStats,
 } from './services/firestoreSync';
 import { PrintPressLogo } from './components/PrintPressLogo';
 import { DashboardView } from './components/DashboardView';
@@ -89,7 +88,7 @@ const NAV_ITEMS: Array<{
   icon: typeof LayoutDashboard;
 }> = [
   { id: 'home', label: 'Página Inicial', icon: Home },
-  { id: 'dashboard', label: 'Painel & Missões', icon: LayoutDashboard },
+  { id: 'dashboard', label: 'Painel & Tarefas', icon: LayoutDashboard },
   { id: 'kanban', label: 'Quadro Trello', icon: Kanban },
   { id: 'agenda', label: 'Agenda & Prazos', icon: CalendarDays },
   { id: 'atas', label: 'Atas (ARP)', icon: ScrollText },
@@ -142,9 +141,27 @@ export default function App() {
   );
 
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    try {
+      return localStorage.getItem('printpress_theme') === 'light'
+        ? 'light'
+        : 'dark';
+    } catch {
+      return 'dark';
+    }
+  });
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [isResettingWorkspace, setIsResettingWorkspace] = useState(false);
   const currentUidRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('light', theme === 'light');
+    try {
+      localStorage.setItem('printpress_theme', theme);
+    } catch {
+      // ignore storage errors
+    }
+  }, [theme]);
 
   const syncUrl = (
     next: {
@@ -346,57 +363,36 @@ export default function App() {
 
   const deadlines = useMemo(() => getAllDeadlines(state), [state]);
 
-  const level = Math.floor(state.xp / 500) + 1;
-  const currentXP = state.xp % 500;
-  const levelTitle =
-    LEVEL_TITLES[Math.min(level - 1, LEVEL_TITLES.length - 1)];
-
   const triggerReward = (
-    xpGain: number,
-    coinGain: number,
+    _xpGain: number,
+    _coinGain: number,
     message: string,
     bigWin = false,
-    updater?: (prev: AppState) => AppState,
-    syncStats = true
+    updater?: (prev: AppState) => AppState
   ) => {
-    const uid = activeFirestoreUid;
-    let computedXp = state.xp + xpGain;
-    let computedCoins = state.coins + coinGain;
-
     setState((prev) => {
       const base = updater ? updater(prev) : prev;
-      const oldLevel = Math.floor(base.xp / 500) + 1;
-      const nextXp = base.xp + xpGain;
-      const nextCoins = base.coins + coinGain;
-      computedXp = nextXp;
-      computedCoins = nextCoins;
-      const newLevel = Math.floor(nextXp / 500) + 1;
 
-      if (bigWin || newLevel > oldLevel) {
+      if (bigWin) {
         playDopamineSound(base.sound, 'win');
         confetti({ particleCount: 90, spread: 70, origin: { y: 0.65 } });
       } else {
         playDopamineSound(base.sound, 'xp');
       }
 
-      const levelBonus =
-        newLevel > oldLevel ? ` · LEVEL UP! Nível ${newLevel}` : '';
-      showToast(
-        `${message} (+${xpGain} XP | +${coinGain} PrintCoins)${levelBonus}`
-      );
-
-      return {
-        ...base,
-        xp: nextXp,
-        coins: nextCoins,
-      };
+      showToast(message);
+      return base;
     });
+  };
 
-    if (uid && syncStats) {
-      void updateWorkspaceStats(uid, computedXp, computedCoins).catch(
-        reportAsyncError
-      );
-    }
+  const handleToggleTheme = () => {
+    const nextTheme = theme === 'dark' ? 'light' : 'dark';
+    setTheme(nextTheme);
+    showToast(
+      nextTheme === 'light'
+        ? 'Modo Claro ativado.'
+        : 'Modo Escuro ativado.'
+    );
   };
 
   const handleToggleSound = () => {
@@ -471,9 +467,9 @@ export default function App() {
     const becomingDone = !target.done;
     if (becomingDone) {
       triggerReward(
-        target.xp,
-        target.coins,
-        `Missão concluída: ${target.title}`,
+        0,
+        0,
+        `Tarefa concluída: ${target.title}`,
         false,
         (prev) => ({
           ...prev,
@@ -495,26 +491,6 @@ export default function App() {
       void updateSubDoc(uid, 'missions', String(id), {
         done: becomingDone,
       }).catch(reportAsyncError);
-    }
-  };
-
-  const handleRedeemReward = (name: string, cost: number) => {
-    const uid = activeFirestoreUid;
-    if (state.coins < cost) {
-      showToast(
-        `Você precisa de ${cost} PrintCoins para resgatar "${name}".`
-      );
-      return;
-    }
-    const nextCoins = state.coins - cost;
-    setState((prev) => {
-      playDopamineSound(prev.sound, 'win');
-      confetti({ particleCount: 70, spread: 60, origin: { y: 0.7 } });
-      return { ...prev, coins: nextCoins };
-    });
-    showToast(`Recompensa resgatada: ${name}. Aproveite!`);
-    if (uid) {
-      void updateWorkspaceStats(uid, state.xp, nextCoins).catch(reportAsyncError);
     }
   };
 
@@ -1113,14 +1089,14 @@ export default function App() {
       const newMission = {
         id: Date.now(),
         title: data.title,
-        xp: Number(data.xp || 50),
-        coins: Number(data.coins || 20),
+        xp: Number(data.xp || 0),
+        coins: Number(data.coins || 0),
         done: false,
       };
       triggerReward(
-        40,
-        20,
-        'Missão adicionada ao escritório',
+        0,
+        0,
+        'Tarefa diária adicionada ao escritório',
         false,
         (prev) => ({
           ...prev,
@@ -1423,6 +1399,8 @@ export default function App() {
         <LandingView
           currentUser={firebaseUser}
           authReady={authReady}
+          theme={theme}
+          onToggleTheme={handleToggleTheme}
           onAuthSuccess={handleAuthSuccess}
           onContinueSession={() => navigateToTab('dashboard')}
         />
@@ -1517,30 +1495,9 @@ export default function App() {
         })}
       </nav>
 
-      {/* Gamification & User Session Footer inside Sidebar */}
-      <div className="p-4 border-t border-zinc-800/80 bg-[#0d0d10] space-y-3">
-        <div>
-          <div className="flex items-center justify-between text-xs mb-1.5">
-            <span className="font-bold text-zinc-100">Nível {level}</span>
-            <span className="inline-flex items-center gap-1 font-mono-num font-bold text-amber-300">
-              <Coins className="w-3.5 h-3.5 text-amber-400" />
-              {state.coins}
-            </span>
-          </div>
-          <p className="text-[11px] text-zinc-400 mb-2 truncate">{levelTitle}</p>
-          <div className="w-full h-1.5 bg-zinc-800 rounded-full overflow-hidden">
-            <div
-              className="h-full xp-shimmer rounded-full transition-all duration-500"
-              style={{ width: `${(currentXP / 500) * 100}%` }}
-            />
-          </div>
-          <div className="flex items-center justify-between text-[11px] text-zinc-500 mt-1.5 font-mono-num">
-            <span>{currentXP} / 500 XP</span>
-            <span>PrintCoins</span>
-          </div>
-        </div>
-
-        <div className="pt-3 border-t border-zinc-800/80 flex items-center justify-between gap-2">
+      {/* User Session Footer inside Sidebar */}
+      <div className="p-4 border-t border-zinc-800/80 bg-[#0d0d10]">
+        <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <p className="text-xs font-semibold text-zinc-200 truncate">
               {userDisplayName}
@@ -1614,6 +1571,30 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleToggleTheme}
+              data-slug="alternar-tema"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#121215] hover:bg-zinc-800 border border-zinc-800 text-xs font-medium text-zinc-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              title={
+                theme === 'dark'
+                  ? 'Mudar para Modo Claro'
+                  : 'Mudar para Modo Escuro'
+              }
+            >
+              {theme === 'dark' ? (
+                <>
+                  <Sun className="w-3.5 h-3.5 text-amber-400" />
+                  <span className="hidden sm:inline">Modo Claro</span>
+                </>
+              ) : (
+                <>
+                  <Moon className="w-3.5 h-3.5 text-zinc-400" />
+                  <span className="hidden sm:inline">Modo Escuro</span>
+                </>
+              )}
+            </button>
+
             <button
               onClick={handleToggleSound}
               data-slug="alternar-som"
@@ -1707,7 +1688,6 @@ export default function App() {
               onOpenModal={(type) => openExecutorModal('dashboard', type)}
               onToggleMission={handleToggleMission}
               onDeleteMission={(id) => handleDeleteItem('missions', id)}
-              onRedeemReward={handleRedeemReward}
             />
           )}
 
@@ -1860,9 +1840,8 @@ export default function App() {
                 <p className="text-xs text-zinc-400 mt-1 leading-relaxed">
                   Esta ação remove permanentemente todos os registros salvos na
                   sua <strong className="text-zinc-200">Área de Trabalho</strong>{' '}
-                  no Firebase (Missões, Cartões do Trello, Agenda, Atas,
-                  Empenhos, Contratos, Editais indexados, Cofre CNDs e
-                  XP/PrintCoins).
+                  no Firebase (Tarefas Diárias, Cartões do Trello, Agenda, Atas,
+                  Empenhos, Contratos, Editais indexados e Cofre CNDs).
                 </p>
               </div>
             </div>

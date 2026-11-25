@@ -50,7 +50,7 @@ export function EmpenhosView({
             Esteira de Empenhos & Dispensas
           </h2>
           <p className="text-xs text-zinc-400 mt-0.5">
-            Vincule às suas Atas cadastradas, anexe a Nota de Empenho e avance até &ldquo;Pago&rdquo; (+150 XP).
+            Vincule às suas Atas cadastradas, anexe a Nota de Empenho e acompanhe o fluxo até &ldquo;Pago&rdquo;.
           </p>
         </div>
 

@@ -1,11 +1,10 @@
 import {
+  CalendarClock,
+  CheckSquare,
   Clock,
-  Coins,
   FileText,
-  Gift,
   Plus,
   Printer,
-  Target,
   Trash2,
   TrendingUp,
 } from 'lucide-react';
@@ -20,26 +19,7 @@ interface DashboardViewProps {
   onOpenModal: (type: 'missao' | 'ata') => void;
   onToggleMission: (id: number) => void;
   onDeleteMission: (id: number) => void;
-  onRedeemReward: (name: string, cost: number) => void;
 }
-
-const REWARDS = [
-  {
-    name: 'Pausa Café Especial',
-    desc: '15 min off sem olhar o Compras.gov',
-    cost: 50,
-  },
-  {
-    name: 'Almoço / Delivery VIP',
-    desc: 'Pedido liberado por meta batida',
-    cost: 150,
-  },
-  {
-    name: 'Sexta-feira Off às 15h',
-    desc: 'Encerrar expediente mais cedo',
-    cost: 400,
-  },
-];
 
 export function DashboardView({
   state,
@@ -47,13 +27,13 @@ export function DashboardView({
   onOpenModal,
   onToggleMission,
   onDeleteMission,
-  onRedeemReward,
 }: DashboardViewProps) {
   const totalAtas = state.atas.reduce((acc, a) => acc + Number(a.valorTotal || 0), 0);
   const ativosEmp = state.empenhos.filter((e) => e.status !== 'Pago');
   const totalEmp = ativosEmp.reduce((acc, e) => acc + Number(e.valor || 0), 0);
   const totalRec = state.contratos.reduce((acc, c) => acc + Number(c.valorMensal || 0), 0);
   const urgentCount = deadlines.filter((d) => d.days <= 7 && d.days >= 0).length;
+  const upcomingDeadlines = deadlines.filter((d) => d.days >= -7).slice(0, 6);
 
   return (
     <div className="space-y-6">
@@ -146,19 +126,19 @@ export function DashboardView({
         </div>
       </div>
 
-      {/* Main 2-column Workspace */}
+      {/* Daily Tasks & Upcoming Deadlines */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
-        {/* Daily Missions */}
+        {/* Daily Tasks */}
         <div className="lg:col-span-2 bg-[#121215] border border-zinc-800/90 rounded-xl flex flex-col">
           <div className="px-6 py-4 border-b border-zinc-800/80 flex items-center justify-between gap-4">
             <div className="flex items-center gap-2.5">
-              <Target className="w-4 h-4 text-orange-400 shrink-0" />
+              <CheckSquare className="w-4 h-4 text-orange-400 shrink-0" />
               <div>
                 <h2 className="text-base font-bold text-zinc-50">
-                  Missões Diárias do Escritório
+                  Tarefas Diárias do Escritório
                 </h2>
                 <p className="text-xs text-zinc-400">
-                  Conclua tarefas operacionais para acumular XP e PrintCoins
+                  Acompanhe e conclua as atividades operacionais do dia
                 </p>
               </div>
             </div>
@@ -167,7 +147,7 @@ export function DashboardView({
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-orange-500 hover:bg-orange-400 text-xs font-semibold text-zinc-950 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
-              Nova Missão
+              Nova Tarefa
             </button>
           </div>
 
@@ -175,7 +155,7 @@ export function DashboardView({
             {state.missions.length === 0 ? (
               <div className="px-6 py-12 text-center">
                 <p className="text-sm text-zinc-400">
-                  Nenhuma missão cadastrada para hoje.
+                  Nenhuma tarefa cadastrada para hoje.
                 </p>
                 <p className="text-xs text-zinc-500 mt-1">
                   Adicione tarefas ou carregue os dados de exemplo no topo.
@@ -196,27 +176,20 @@ export function DashboardView({
                       onChange={() => onToggleMission(m.id)}
                       className="w-4 h-4 accent-orange-500 rounded cursor-pointer shrink-0"
                     />
-                    <div className="min-w-0">
-                      <p
-                        className={`text-sm font-semibold truncate ${
-                          m.done ? 'line-through text-zinc-500' : 'text-zinc-100'
-                        }`}
-                      >
-                        {m.title}
-                      </p>
-                      <div className="flex items-center gap-2 text-xs text-zinc-400 mt-0.5 font-mono-num">
-                        <span className="text-orange-400">+{m.xp} XP</span>
-                        <span aria-hidden="true">·</span>
-                        <span className="text-amber-300">+{m.coins} PrintCoins</span>
-                      </div>
-                    </div>
+                    <span
+                      className={`text-sm font-semibold truncate ${
+                        m.done ? 'line-through text-zinc-500' : 'text-zinc-100'
+                      }`}
+                    >
+                      {m.title}
+                    </span>
                   </label>
 
                   <button
                     onClick={() => onDeleteMission(m.id)}
                     className="p-2 text-zinc-500 hover:text-rose-400 transition-colors rounded-lg hover:bg-zinc-800/60 cursor-pointer"
-                    title="Remover missão"
-                    aria-label="Remover missão"
+                    title="Remover tarefa"
+                    aria-label="Remover tarefa"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -226,49 +199,68 @@ export function DashboardView({
           </div>
         </div>
 
-        {/* Rewards Store */}
-        <div className="bg-[#121215] border border-zinc-800/90 rounded-xl flex flex-col">
+        {/* Upcoming Deadlines Summary */}
+        <div className="bg-[#121215] border border-zinc-800/90 rounded-xl flex flex-col overflow-hidden">
           <div className="px-6 py-4 border-b border-zinc-800/80 flex items-center gap-2.5">
-            <Gift className="w-4 h-4 text-orange-400 shrink-0" />
+            <CalendarClock className="w-4 h-4 text-orange-400 shrink-0" />
             <div>
               <h2 className="text-base font-bold text-zinc-50">
-                Lojinha de Recompensas
+                Próximos Prazos
               </h2>
               <p className="text-xs text-zinc-400">
-                Troque PrintCoins por pausas e benefícios
+                Entregas, disputas e certidões
               </p>
             </div>
           </div>
 
-          <div className="divide-y divide-zinc-800/70 flex-1">
-            {REWARDS.map((reward) => {
-              const canAfford = state.coins >= reward.cost;
-              return (
-                <div
-                  key={reward.name}
-                  className="px-6 py-4 flex items-center justify-between gap-3"
-                >
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-zinc-100">
-                      {reward.name}
-                    </p>
-                    <p className="text-xs text-zinc-400 mt-0.5">{reward.desc}</p>
-                  </div>
-                  <button
-                    onClick={() => onRedeemReward(reward.name, reward.cost)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold font-mono-num transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                      canAfford
-                        ? 'bg-orange-500/15 hover:bg-orange-500/25 text-orange-300 border border-orange-500/35'
-                        : 'bg-zinc-900 text-zinc-400 border border-zinc-800 hover:border-zinc-700'
-                    }`}
+          {upcomingDeadlines.length === 0 ? (
+            <div className="px-6 py-12 text-center flex-1 flex items-center justify-center">
+              <p className="text-sm text-zinc-400">
+                Nenhum prazo próximo registrado.
+              </p>
+            </div>
+          ) : (
+            <div className="divide-y divide-zinc-800/70 flex-1">
+              {upcomingDeadlines.map((d, idx) => {
+                const badgeCls =
+                  d.days < 0
+                    ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+                    : d.days <= 7
+                    ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                    : 'bg-zinc-800 text-zinc-300 border-zinc-700';
+
+                const daysText =
+                  d.days < 0
+                    ? `Vencido há ${Math.abs(d.days)}d`
+                    : d.days === 0
+                    ? 'Hoje'
+                    : `Em ${d.days}d`;
+
+                return (
+                  <div
+                    key={`${d.source}-${d.title}-${d.date}-${idx}`}
+                    className="px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-zinc-900/40 transition-colors"
                   >
-                    <Coins className="w-3.5 h-3.5 text-amber-400" />
-                    {reward.cost}
-                  </button>
-                </div>
-              );
-            })}
-          </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-semibold text-zinc-100 truncate">
+                        {d.title}
+                      </p>
+                      <p className="text-[11px] text-zinc-400 mt-0.5 truncate">
+                        {d.source || d.type}
+                        {d.time ? ` · ${d.time}` : ''}
+                      </p>
+                    </div>
+
+                    <span
+                      className={`text-[11px] font-semibold font-mono-num px-2 py-0.5 rounded-md border shrink-0 ${badgeCls}`}
+                    >
+                      {daysText}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
     </div>

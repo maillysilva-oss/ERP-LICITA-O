@@ -1,10 +1,53 @@
 @import "tailwindcss";
 
+:root {
+  color-scheme: dark;
+  --chart-grid: #27272a;
+  --chart-axis: #71717a;
+  --chart-hover-col: rgba(255, 255, 255, 0.03);
+  --chart-label: #a1a1aa;
+  --chart-label-active: #fafafa;
+  --chart-trend-line: #fdba74;
+  --chart-dot-active: #ffffff;
+  --chart-dot-stroke: #121215;
+  --map-empty-fill: #18181b;
+  --map-empty-stroke: #27272a;
+  --map-selected-fill: #27272a;
+  --map-selected-stroke: #52525b;
+  --map-pin-stroke: #09090b;
+  --map-label-fill: #fafafa;
+  --map-label-stroke: #09090b;
+}
+
+html.light {
+  color-scheme: light;
+  --chart-grid: #e4e4e7;
+  --chart-axis: #52525b;
+  --chart-hover-col: rgba(24, 24, 27, 0.04);
+  --chart-label: #52525b;
+  --chart-label-active: #09090b;
+  --chart-trend-line: #ea580c;
+  --chart-dot-active: #18181b;
+  --chart-dot-stroke: #ffffff;
+  --map-empty-fill: #e4e4e7;
+  --map-empty-stroke: #d4d4d8;
+  --map-selected-fill: #d4d4d8;
+  --map-selected-stroke: #71717a;
+  --map-pin-stroke: #ffffff;
+  --map-label-fill: #09090b;
+  --map-label-stroke: #ffffff;
+}
+
 @layer base {
   body {
     font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
     background-color: #09090b;
     color: #f4f4f5;
+  }
+
+  html.light body {
+    background-color: #f4f4f6;
+    color: #18181b;
   }
 
   .font-mono-num {
@@ -39,13 +82,222 @@
   background: rgba(24, 24, 27, 0.4);
 }
 
+html.light ::-webkit-scrollbar-track {
+  background: rgba(228, 228, 231, 0.7);
+}
+
 ::-webkit-scrollbar-thumb {
   background: rgba(161, 161, 170, 0.25);
   border-radius: 999px;
 }
 
+html.light ::-webkit-scrollbar-thumb {
+  background: rgba(113, 113, 122, 0.35);
+}
+
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(249, 115, 22, 0.55);
+}
+
+/* ==================== LIGHT MODE THEME OVERRIDES ==================== */
+html.light .bg-\[\#09090b\] {
+  background-color: #f4f4f6;
+}
+
+html.light .bg-\[\#09090b\]\/90 {
+  background-color: rgba(255, 255, 255, 0.9);
+}
+
+html.light .bg-\[\#0d0d10\],
+html.light .bg-\[\#0e0e11\] {
+  background-color: #ffffff;
+}
+
+html.light .bg-\[\#121215\] {
+  background-color: #ffffff;
+  box-shadow: 0 1px 2px rgba(9, 9, 11, 0.04);
+}
+
+html.light .bg-\[\#18181c\] {
+  background-color: #f8f8fa;
+}
+
+html.light .bg-zinc-950,
+html.light .bg-zinc-900 {
+  background-color: #f4f4f5;
+}
+
+html.light .bg-zinc-950\/80,
+html.light .bg-zinc-950\/70,
+html.light .bg-zinc-950\/60,
+html.light .bg-zinc-950\/50 {
+  background-color: #f8fafc;
+}
+
+html.light .bg-zinc-900\/80,
+html.light .bg-zinc-900\/70,
+html.light .bg-zinc-900\/60,
+html.light .bg-zinc-900\/50,
+html.light .bg-zinc-900\/40 {
+  background-color: #f4f4f5;
+}
+
+html.light .bg-zinc-800 {
+  background-color: #e4e4e7;
+}
+
+html.light .bg-zinc-100.text-zinc-950 {
+  background-color: #18181b;
+  color: #ffffff;
+  border-color: #18181b;
+}
+
+html.light .bg-zinc-900\/15 {
+  background-color: rgba(255, 255, 255, 0.22);
+}
+
+html.light .bg-black\/70,
+html.light .bg-black\/75 {
+  background-color: rgba(9, 9, 11, 0.45);
+}
+
+/* Hover Backgrounds */
+html.light .hover\:bg-\[\#1d1d22\]:hover,
+html.light .hover\:bg-zinc-800:hover,
+html.light .hover\:bg-zinc-800\/80:hover,
+html.light .hover\:bg-zinc-800\/60:hover,
+html.light .hover\:bg-zinc-700:hover {
+  background-color: #e4e4e7;
+}
+
+html.light .hover\:bg-zinc-900:hover,
+html.light .hover\:bg-zinc-900\/70:hover,
+html.light .hover\:bg-zinc-900\/50:hover,
+html.light .hover\:bg-zinc-900\/40:hover {
+  background-color: #f4f4f5;
+}
+
+/* Borders & Dividers */
+html.light .border-zinc-900,
+html.light .border-zinc-800,
+html.light .border-zinc-800\/90,
+html.light .border-zinc-800\/80,
+html.light .border-zinc-800\/70,
+html.light .border-zinc-800\/40 {
+  border-color: #e4e4e7;
+}
+
+html.light .border-zinc-700,
+html.light .border-zinc-700\/80 {
+  border-color: #d4d4d8;
+}
+
+html.light .hover\:border-zinc-700:hover,
+html.light .hover\:border-zinc-800:hover {
+  border-color: #a1a1aa;
+}
+
+html.light .divide-zinc-800\/70 > :not(:last-child),
+html.light .divide-zinc-800\/60 > :not(:last-child) {
+  border-color: #e4e4e7;
+}
+
+/* Text Hierarchy */
+html.light .text-zinc-50,
+html.light .text-zinc-100 {
+  color: #09090b;
+}
+
+html.light .text-zinc-200 {
+  color: #18181b;
+}
+
+html.light .text-zinc-300 {
+  color: #3f3f46;
+}
+
+html.light .text-zinc-400 {
+  color: #52525b;
+}
+
+html.light .text-zinc-500 {
+  color: #71717a;
+}
+
+html.light .text-zinc-600 {
+  color: #a1a1aa;
+}
+
+html.light .text-zinc-700 {
+  color: #d4d4d8;
+}
+
+html.light strong.text-white {
+  color: #09090b;
+}
+
+html.light .hover\:text-zinc-100:hover,
+html.light .hover\:text-zinc-200:hover {
+  color: #09090b;
+}
+
+html.light .placeholder-zinc-500::placeholder {
+  color: #71717a;
+}
+
+/* Semantic Accent Text Contrast on Light Surfaces */
+html.light .text-orange-400 {
+  color: #ea580c;
+}
+
+html.light .text-orange-300,
+html.light .text-orange-200 {
+  color: #c2410c;
+}
+
+html.light .text-emerald-400 {
+  color: #059669;
+}
+
+html.light .text-emerald-300,
+html.light .text-emerald-200,
+html.light .text-emerald-100 {
+  color: #047857;
+}
+
+html.light .text-amber-400 {
+  color: #d97706;
+}
+
+html.light .text-amber-300 {
+  color: #b45309;
+}
+
+html.light .text-sky-400 {
+  color: #0284c7;
+}
+
+html.light .text-sky-300 {
+  color: #0369a1;
+}
+
+html.light .text-rose-400 {
+  color: #e11d48;
+}
+
+html.light .text-rose-300 {
+  color: #be123c;
+}
+
+/* Keep solid button contrast crisp in light mode */
+html.light .bg-orange-500.text-zinc-950,
+html.light .bg-emerald-500.text-zinc-950,
+html.light .bg-sky-500.text-zinc-950 {
+  color: #09090b;
+}
+
+html.light .bg-rose-600.text-white {
+  color: #ffffff;
 }
 
 @media (prefers-reduced-motion: reduce) {

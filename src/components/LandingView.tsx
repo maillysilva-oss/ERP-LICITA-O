@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { signInWithPopup, User } from 'firebase/auth';
-import { ArrowRight, CheckCircle2, ShieldCheck } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Moon, ShieldCheck, Sun } from 'lucide-react';
 import { auth, googleProvider } from '../firebase';
 import { PrintPressLogo } from './PrintPressLogo';
 
 interface LandingViewProps {
   currentUser: User | null;
   authReady: boolean;
+  theme: 'dark' | 'light';
+  onToggleTheme: () => void;
   onAuthSuccess: (user: User, mode: 'login' | 'signup') => void;
   onContinueSession: () => void;
 }
@@ -49,6 +51,8 @@ function mapFirebaseAuthError(error: unknown): string {
 export function LandingView({
   currentUser,
   authReady,
+  theme,
+  onToggleTheme,
   onAuthSuccess,
   onContinueSession,
 }: LandingViewProps) {
@@ -94,9 +98,30 @@ export function LandingView({
           </span>
         </div>
 
-        <span className="text-xs font-mono-num text-zinc-500">
-          /pagina-inicial
-        </span>
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            data-slug="alternar-tema"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#121215] hover:bg-zinc-800 border border-zinc-800 text-xs font-medium text-zinc-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            title={theme === 'dark' ? 'Mudar para Modo Claro' : 'Mudar para Modo Escuro'}
+          >
+            {theme === 'dark' ? (
+              <>
+                <Sun className="w-3.5 h-3.5 text-amber-400" />
+                <span>Modo Claro</span>
+              </>
+            ) : (
+              <>
+                <Moon className="w-3.5 h-3.5 text-zinc-400" />
+                <span>Modo Escuro</span>
+              </>
+            )}
+          </button>
+          <span className="hidden sm:inline text-xs font-mono-num text-zinc-500">
+            /pagina-inicial
+          </span>
+        </div>
       </header>
 
       {/* Main Centered Hero + Firebase Auth Panel */}
