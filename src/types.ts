@@ -7,7 +7,8 @@ export type TabId =
   | 'empenhos'
   | 'contratos'
   | 'pastas'
-  | 'anexos';
+  | 'anexos'
+  | 'propostas';
 
 export interface AuthUser {
   id: string;
@@ -173,6 +174,165 @@ export interface FolderFile {
   text: string;
 }
 
+export type PropostaTipo =
+  | 'proposta_pregao'
+  | 'orcamento'
+  | 'carona'
+  | 'dispensa';
+
+export interface PropostaDestinatario {
+  nome: string;
+  cnpj: string;
+  ie: string;
+  endereco: string;
+  bairro: string;
+  municipio: string;
+  cep: string;
+  telefone: string;
+  email: string;
+  contato: string;
+}
+
+export interface PropostaProponente {
+  razaoSocial: string;
+  cnpj: string;
+  ie: string;
+  endereco: string;
+  cep: string;
+  telefone: string;
+  email: string;
+  representante: string;
+  cpf: string;
+  banco: string;
+  agencia: string;
+  contaCorrente: string;
+}
+
+export interface PropostaLineItem {
+  id: number;
+  descricao: string;
+  unidade: string;
+  quantidade: number;
+  marca: string;
+  valorUnitario: number;
+}
+
+export interface PropostaItem {
+  id: number;
+  tipo: PropostaTipo;
+  empresa: EmpresaId;
+  referencia: string;
+  dataEmissao: string;
+  validadeDias: number;
+  prazoEntrega: string;
+  condicaoPagamento: string;
+  garantia: string;
+  incluirDeclaracoes: boolean;
+  observacoes: string;
+  destinatario: PropostaDestinatario;
+  proponente: PropostaProponente;
+  itens: PropostaLineItem[];
+  valorTotal: number;
+}
+
+export const PROPONENTE_PRESETS: Record<EmpresaId, PropostaProponente> = {
+  print_band: {
+    razaoSocial: 'PRINT BAND PRODUTOS E SERVIÇOS PARA SAUDE EIRELI-ME',
+    cnpj: '07.990.743/0001-03',
+    ie: '90372984-81',
+    endereco: 'RUA RAIMUNDO CORRÊA, 234 - ZONA 06',
+    cep: '87.015-400',
+    telefone: '(44) 3046-8900 / (44) 3029-3007',
+    email: 'LICITACAO@PRINTPRESSSOLUCOES.COM.BR',
+    representante: 'GIOVANI FIRMINO DE GOES',
+    cpf: '008.192.909-03',
+    banco: 'BANCO DO BRASIL',
+    agencia: '1187-8',
+    contaCorrente: '125247-X',
+  },
+  ag_comercio: {
+    razaoSocial: 'AG COMERCIO DE MAQUINAS E EQUIPAMENTOS PARA SAUDE LTDA',
+    cnpj: '13.944.402/0001-96',
+    ie: '90613570-14',
+    endereco: 'RUA RAIMUNDO CORRÊA, 234 - ZONA 06',
+    cep: '87.015-400',
+    telefone: '(44) 3046-8900 / (44) 3029-3007',
+    email: 'LICITACAO@PRINTPRESSSOLUCOES.COM.BR',
+    representante: 'MARIELLEN KARILIA FERNANDES',
+    cpf: '031.001.729-73',
+    banco: 'ITAU',
+    agencia: '35273-4',
+    contaCorrente: '3713',
+  },
+};
+
+export interface QuickCatalogEntry {
+  label: string;
+  descricao: string;
+  unidade: string;
+  marca: string;
+  valorUnitario: number;
+}
+
+export const QUICK_CATALOG_ITEMS: QuickCatalogEntry[] = [
+  {
+    label: 'Etiqueta Térmica 3,3x2,1cm (Branco)',
+    descricao:
+      'ROLO DE ETIQUETA PARA IMPRESSORA TÉRMICA, FABRICADA EM MATERIAL COUCHE BRILHO AUTO ADESIVO - TAMANHO 3,3 CM DE LARGURA X 2,1 CM DE ALTURA, ROLO CONTENDO 3 ETIQUETAS POR FILEIRA COM 35 METROS - 4369 ETIQUETAS NA COR BRANCO - COMPATÍVEL COM IMPRESSORA TÉRMICA ARGOX.',
+    unidade: 'ROLO',
+    marca: 'PRINT PRESS',
+    valorUnitario: 18.8,
+  },
+  {
+    label: 'Etiqueta Térmica 3,3x2,1cm (Vermelho)',
+    descricao:
+      'ROLO DE ETIQUETA PARA IMPRESSORA TÉRMICA, FABRICADA EM MATERIAL COUCHE BRILHO AUTO ADESIVO - TAMANHO 3,3 CM DE LARGURA X 2,1 CM DE ALTURA, ROLO CONTENDO 3 ETIQUETAS POR FILEIRA COM 35 METROS - 4369 ETIQUETAS NA COR VERMELHA - COMPATÍVEL COM IMPRESSORA TÉRMICA ARGOX.',
+    unidade: 'ROLO',
+    marca: 'PRINT PRESS',
+    valorUnitario: 20.68,
+  },
+  {
+    label: 'Pulseira Hospitalar Branca Adulto',
+    descricao:
+      'PULSEIRAS PARA INTERNAÇÃO HOSPITALAR NA COR BRANCA, COM IDENTIFICAÇÃO DE PACIENTES. CONFECCIONADA EM MATERIAL DE ALTA DURABILIDADE, RESISTENTE A BANHOS E A PRODUTOS QUÍMICOS, SINTÉTICO, ANTIBACTERIANO E ANTIALÉRGICO. COM SISTEMA DE FECHAMENTO INVIOLÁVEL. DIMENSÕES APROXIMADAS DE 2,5 CM DE LARGURA E 27 CM DE COMPRIMENTO.',
+    unidade: 'UNIDADE',
+    marca: 'PRINT PRESS',
+    valorUnitario: 0.9,
+  },
+  {
+    label: 'Pulseira Hospitalar Pediátrica',
+    descricao:
+      'PULSEIRAS PARA INTERNAÇÃO HOSPITALAR NA COR BRANCA COM IDENTIFICAÇÃO DE PACIENTES PEDIÁTRICO. CONFECCIONADA EM MATERIAL DE ALTA DURABILIDADE, RESISTENTE A BANHOS E A PRODUTOS QUÍMICOS, SINTÉTICO, ANTIBACTERIANO E ANTIALÉRGICO. COM SISTEMA DE FECHAMENTO INVIOLÁVEL. DIMENSÕES APROXIMADAS DE 2,0 CM DE LARGURA E 16 CM DE COMPRIMENTO.',
+    unidade: 'UNIDADE',
+    marca: 'PRINT PRESS',
+    valorUnitario: 0.1,
+  },
+  {
+    label: 'Pulseira Hospitalar Neonatal',
+    descricao:
+      'PULSEIRAS PARA INTERNAÇÃO HOSPITALAR NA COR BRANCA, COM IDENTIFICAÇÃO DE PACIENTES NEONATAL. CONFECCIONADA EM MATERIAL DE ALTA DURABILIDADE, RESISTENTE A BANHOS E A PRODUTOS QUÍMICOS, SINTÉTICO, ANTIBACTERIANO E ANTIALÉRGICO. COM SISTEMA DE FECHAMENTO INVIOLÁVEL. DIMENSÕES APROXIMADAS DE 1,5 CM DE LARGURA E 14,5 CM DE COMPRIMENTO.',
+    unidade: 'UNIDADE',
+    marca: 'PRINT PRESS',
+    valorUnitario: 0.9,
+  },
+  {
+    label: 'Mecanismo Classificação de Risco',
+    descricao:
+      'MECANISMO DE CLASSIFICAÇÃO DE RISCO (COR AMARELA / AZUL / VERMELHA / ROXA / ROSA). CONFECCIONADO EM MATERIAL DE ALTA DURABILIDADE, RESISTENTE A BANHOS E A PRODUTOS QUÍMICOS, SINTÉTICO, ANTIBACTERIANO E ANTIALÉRGICO. COM DIMENSÕES COMPATÍVEIS COM AS PULSEIRAS DE IDENTIFICAÇÃO.',
+    unidade: 'UNIDADE',
+    marca: 'PRINT PRESS',
+    valorUnitario: 0.11,
+  },
+  {
+    label: 'Locação Multifuncional Laser A3/A4',
+    descricao:
+      'LOCAÇÃO / OUTSOURCING DE EQUIPAMENTO MULTIFUNCIONAL LASER MONOCROMÁTICO A3/A4 COM FORNECIMENTO INTEGRAL DE TONER, CILINDRO, PEÇAS E MANUTENÇÃO PREVENTIVA E CORRETIVA (EXCETO PAPEL), COM FRANQUIA MENSAL.',
+    unidade: 'MÊS',
+    marca: 'PRINT PRESS',
+    valorUnitario: 790.0,
+  },
+];
+
 export interface AppState {
   xp: number;
   coins: number;
@@ -186,6 +346,7 @@ export interface AppState {
   contratos: ContratoItem[];
   anexos: AnexoItem[];
   folderFiles: FolderFile[];
+  propostas: PropostaItem[];
 }
 
 export interface DeadlineEntry {

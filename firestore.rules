@@ -217,6 +217,37 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidPropostaItem(data, userId) {
+      return data.keys().hasAll(['id', 'ownerId', 'tipo', 'empresa', 'referencia', 'dataEmissao', 'validadeDias', 'prazoEntrega', 'condicaoPagamento', 'garantia', 'incluirDeclaracoes', 'observacoes', 'destinatario', 'proponente', 'itens', 'valorTotal', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'tipo', 'empresa', 'referencia', 'dataEmissao', 'validadeDias', 'prazoEntrega', 'condicaoPagamento', 'garantia', 'incluirDeclaracoes', 'observacoes', 'destinatario', 'proponente', 'itens', 'valorTotal', 'createdAt', 'updatedAt'])
+        && data.id is int && data.id > 0
+        && data.ownerId is string && data.ownerId.size() <= 128 && data.ownerId == userId
+        && data.tipo is string && data.tipo in ['proposta_pregao', 'orcamento', 'carona', 'dispensa']
+        && data.empresa is string && data.empresa in ['print_band', 'ag_comercio']
+        && data.referencia is string && data.referencia.size() <= 180
+        && data.dataEmissao is string && data.dataEmissao.size() <= 32
+        && data.validadeDias is int && data.validadeDias >= 1 && data.validadeDias <= 3650
+        && data.prazoEntrega is string && data.prazoEntrega.size() <= 240
+        && data.condicaoPagamento is string && data.condicaoPagamento.size() <= 240
+        && data.garantia is string && data.garantia.size() <= 300
+        && data.incluirDeclaracoes is bool
+        && data.observacoes is string && data.observacoes.size() <= 2000
+        && data.destinatario is map
+        && data.destinatario.nome is string && data.destinatario.nome.size() <= 240
+        && data.proponente is map
+        && data.proponente.razaoSocial is string && data.proponente.razaoSocial.size() <= 240
+        && data.itens is list && data.itens.size() <= 100
+        && (data.itens.size() == 0 || (
+          data.itens[0] is map
+          && data.itens[0].descricao is string && data.itens[0].descricao.size() <= 4000
+          && (data.itens[0].quantidade is int || data.itens[0].quantidade is float) && data.itens[0].quantidade >= 0
+          && (data.itens[0].valorUnitario is int || data.itens[0].valorUnitario is float) && data.itens[0].valorUnitario >= 0
+        ))
+        && (data.valorTotal is int || data.valorTotal is float) && data.valorTotal >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // ==================== COLLECTION MATCH BLOCKS ====================
 
     // Root Workspace Document
@@ -461,6 +492,26 @@ service cloud.firestore {
           && parentWorkspaceExists(userId);
         allow update: if false;
         allow delete: if isValidId(userId) && isValidId(fileId) && isOwner(userId) && existing().ownerId == request.auth.uid && parentWorkspaceExists(userId);
+      }
+
+      // Emissão de Propostas & Orçamentos
+      match /propostas/{propostaId} {
+        allow get: if isValidId(userId) && isValidId(propostaId) && isOwner(userId) && existing().ownerId == request.auth.uid && parentWorkspaceExists(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(propostaId) && isOwner(userId)
+          && isValidPropostaItem(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentWorkspaceExists(userId);
+        allow update: if isValidId(userId) && isValidId(propostaId) && isOwner(userId)
+          && isValidPropostaItem(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && parentWorkspaceExists(userId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['tipo', 'empresa', 'referencia', 'dataEmissao', 'validadeDias', 'prazoEntrega', 'condicaoPagamento', 'garantia', 'incluirDeclaracoes', 'observacoes', 'destinatario', 'proponente', 'itens', 'valorTotal', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(propostaId) && isOwner(userId) && existing().ownerId == request.auth.uid && parentWorkspaceExists(userId);
       }
     }
   }

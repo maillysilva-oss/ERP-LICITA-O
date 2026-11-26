@@ -28,6 +28,9 @@ import {
   KanbanCard,
   KanbanCol,
   Mission,
+  PROPONENTE_PRESETS,
+  PropostaItem,
+  PropostaTipo,
 } from '../types';
 
 function cleanEmpresa(val: unknown): EmpresaId {
@@ -216,6 +219,84 @@ export function sanitizeFolderFilePayload(item: FolderFile, uid: string) {
     path: cleanStr(item.path, 500, ''),
     folder: cleanStr(item.folder, 240, 'Raiz'),
     text: cleanStr(item.text, 120000, ''),
+  };
+}
+
+export function sanitizePropostaPayload(item: PropostaItem, uid: string) {
+  const allowedTipos: PropostaTipo[] = [
+    'proposta_pregao',
+    'orcamento',
+    'carona',
+    'dispensa',
+  ];
+  const empresa = cleanEmpresa(item.empresa);
+  const preset = PROPONENTE_PRESETS[empresa];
+  const itens = (item.itens || []).slice(0, 100).map((row, idx) => ({
+    id: cleanInt(row.id, Date.now() + idx + 1),
+    descricao: cleanStr(row.descricao, 4000, 'Item'),
+    unidade: cleanStr(row.unidade, 30, 'UNIDADE'),
+    quantidade: cleanNonNegNumber(row.quantidade),
+    marca: cleanStr(row.marca, 120, 'PRINT PRESS'),
+    valorUnitario: cleanNonNegNumber(row.valorUnitario),
+  }));
+  const valorTotal = itens.reduce(
+    (sum, r) => sum + r.quantidade * r.valorUnitario,
+    0
+  );
+
+  return {
+    id: cleanInt(item.id, Date.now()),
+    ownerId: uid,
+    tipo: allowedTipos.includes(item.tipo) ? item.tipo : 'proposta_pregao',
+    empresa,
+    referencia: cleanStr(item.referencia, 180, ''),
+    dataEmissao: cleanStr(item.dataEmissao, 32, ''),
+    validadeDias: Math.min(3650, Math.max(1, cleanInt(item.validadeDias, 60))),
+    prazoEntrega: cleanStr(item.prazoEntrega, 240, ''),
+    condicaoPagamento: cleanStr(item.condicaoPagamento, 240, ''),
+    garantia: cleanStr(item.garantia, 300, ''),
+    incluirDeclaracoes: Boolean(item.incluirDeclaracoes),
+    observacoes: cleanStr(item.observacoes, 2000, ''),
+    destinatario: {
+      nome: cleanStr(item.destinatario?.nome, 240, 'Órgão / Destinatário'),
+      cnpj: cleanStr(item.destinatario?.cnpj, 30, ''),
+      ie: cleanStr(item.destinatario?.ie, 40, 'ISENTO'),
+      endereco: cleanStr(item.destinatario?.endereco, 240, ''),
+      bairro: cleanStr(item.destinatario?.bairro, 120, ''),
+      municipio: cleanStr(item.destinatario?.municipio, 120, ''),
+      cep: cleanStr(item.destinatario?.cep, 20, ''),
+      telefone: cleanStr(item.destinatario?.telefone, 80, ''),
+      email: cleanStr(item.destinatario?.email, 160, ''),
+      contato: cleanStr(item.destinatario?.contato, 120, ''),
+    },
+    proponente: {
+      razaoSocial: cleanStr(
+        item.proponente?.razaoSocial,
+        240,
+        preset.razaoSocial
+      ),
+      cnpj: cleanStr(item.proponente?.cnpj, 30, preset.cnpj),
+      ie: cleanStr(item.proponente?.ie, 40, preset.ie),
+      endereco: cleanStr(item.proponente?.endereco, 240, preset.endereco),
+      cep: cleanStr(item.proponente?.cep, 20, preset.cep),
+      telefone: cleanStr(item.proponente?.telefone, 80, preset.telefone),
+      email: cleanStr(item.proponente?.email, 160, preset.email),
+      representante: cleanStr(
+        item.proponente?.representante,
+        160,
+        preset.representante
+      ),
+      cpf: cleanStr(item.proponente?.cpf, 30, preset.cpf),
+      banco: cleanStr(item.proponente?.banco, 80, preset.banco),
+      agencia: cleanStr(item.proponente?.agencia, 40, preset.agencia),
+      contaCorrente: cleanStr(
+        item.proponente?.contaCorrente,
+        40,
+        preset.contaCorrente
+      ),
+    },
+    itens,
+    valorTotal: Number(valorTotal.toFixed(2)),
   };
 }
 
@@ -512,6 +593,72 @@ export function subscribeUserWorkspace(
     (items) => ({ folderFiles: items.sort((a, b) => a.id - b.id) })
   );
 
+  subCol<PropostaItem>(
+    'propostas',
+    (d) => {
+      const empresa = readEmpresa(d.empresa) || 'print_band';
+      const preset = PROPONENTE_PRESETS[empresa];
+      const dest = (d.destinatario || {}) as Record<string, unknown>;
+      const prop = (d.proponente || {}) as Record<string, unknown>;
+      const itensRaw = Array.isArray(d.itens)
+        ? (d.itens as Array<Record<string, unknown>>)
+        : [];
+      return {
+        id: Number(d.id),
+        tipo: (['proposta_pregao', 'orcamento', 'carona', 'dispensa'].includes(
+          String(d.tipo)
+        )
+          ? String(d.tipo)
+          : 'proposta_pregao') as PropostaTipo,
+        empresa,
+        referencia: String(d.referencia || ''),
+        dataEmissao: String(d.dataEmissao || ''),
+        validadeDias: Number(d.validadeDias || 60),
+        prazoEntrega: String(d.prazoEntrega || ''),
+        condicaoPagamento: String(d.condicaoPagamento || ''),
+        garantia: String(d.garantia || ''),
+        incluirDeclaracoes: Boolean(d.incluirDeclaracoes),
+        observacoes: String(d.observacoes || ''),
+        destinatario: {
+          nome: String(dest.nome || ''),
+          cnpj: String(dest.cnpj || ''),
+          ie: String(dest.ie || 'ISENTO'),
+          endereco: String(dest.endereco || ''),
+          bairro: String(dest.bairro || ''),
+          municipio: String(dest.municipio || ''),
+          cep: String(dest.cep || ''),
+          telefone: String(dest.telefone || ''),
+          email: String(dest.email || ''),
+          contato: String(dest.contato || ''),
+        },
+        proponente: {
+          razaoSocial: String(prop.razaoSocial || preset.razaoSocial),
+          cnpj: String(prop.cnpj || preset.cnpj),
+          ie: String(prop.ie || preset.ie),
+          endereco: String(prop.endereco || preset.endereco),
+          cep: String(prop.cep || preset.cep),
+          telefone: String(prop.telefone || preset.telefone),
+          email: String(prop.email || preset.email),
+          representante: String(prop.representante || preset.representante),
+          cpf: String(prop.cpf || preset.cpf),
+          banco: String(prop.banco || preset.banco),
+          agencia: String(prop.agencia || preset.agencia),
+          contaCorrente: String(prop.contaCorrente || preset.contaCorrente),
+        },
+        itens: itensRaw.map((row, idx) => ({
+          id: Number(row.id || idx + 1),
+          descricao: String(row.descricao || ''),
+          unidade: String(row.unidade || 'UNIDADE'),
+          quantidade: Number(row.quantidade || 0),
+          marca: String(row.marca || ''),
+          valorUnitario: Number(row.valorUnitario || 0),
+        })),
+        valorTotal: Number(d.valorTotal || 0),
+      };
+    },
+    (items) => ({ propostas: items.sort((a, b) => b.id - a.id) })
+  );
+
   return () => {
     unsubscribers.forEach((unsub) => unsub());
   };
@@ -604,6 +751,7 @@ const ALL_SUBCOLLECTIONS = [
   'contratos',
   'anexos',
   'folderFiles',
+  'propostas',
 ];
 
 async function clearUserSubcollections(uid: string) {
@@ -738,6 +886,15 @@ export async function seedDemoWorkspaceInFirestore(
   demoState.anexos.forEach((a) => {
     const payload = sanitizeAnexoPayload(a, uid);
     batch.set(doc(db, 'users', uid, 'anexos', String(payload.id)), {
+      ...payload,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  });
+
+  demoState.propostas.forEach((p) => {
+    const payload = sanitizePropostaPayload(p, uid);
+    batch.set(doc(db, 'users', uid, 'propostas', String(payload.id)), {
       ...payload,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),

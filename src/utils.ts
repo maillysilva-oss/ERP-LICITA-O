@@ -9,6 +9,7 @@ import {
   EMPRESAS,
   EmpresaOption,
   FolderFile,
+  PROPONENTE_PRESETS,
   STORAGE_KEY,
 } from './types';
 
@@ -46,6 +47,7 @@ export function createDefaultState(): AppState {
     contratos: [],
     anexos: [],
     folderFiles: [],
+    propostas: [],
   };
 }
 
@@ -992,6 +994,55 @@ Objeto: Fornecimento de Analisadores Hematológicos com cessão de equipamentos 
 Valor Total Registrado: R$ 480.000,00. Saldo disponível para carona (200%): R$ 960.000,00.
 [Página 4]
 Cláusula 5ª — Da Adesão (Carona): Fica expressamente autorizada a adesão por outros entes públicos interessados mediante anuência do órgão gerenciador e aceitação formal da empresa detentora da ata.`,
+      },
+    ],
+    propostas: [
+      {
+        id: 801,
+        tipo: 'proposta_pregao',
+        empresa: 'print_band',
+        referencia: 'Pregão Eletrônico nº 018/2026',
+        dataEmissao: fmtDate(0),
+        validadeDias: 60,
+        prazoEntrega: 'Até 15 (quinze) dias úteis após o recebimento da Nota de Empenho.',
+        condicaoPagamento: 'Até 30 (trinta) dias corridos após o atesto da Nota Fiscal.',
+        garantia: '12 (doze) meses contra defeitos de fabricação.',
+        incluirDeclaracoes: true,
+        observacoes: '',
+        destinatario: {
+          nome: 'HOSPITAL DR JOSE ATHANAZIO - SC',
+          cnpj: '83.156.455/0001-28',
+          ie: 'ISENTO',
+          endereco: 'R NEREU RAMOS, 379 - ANEXO HDJA',
+          bairro: 'CENTRO',
+          municipio: 'CAMPOS NOVOS - SC',
+          cep: '89620-000',
+          telefone: '(49) 3541-0700',
+          email: 'COMPRAS@FHJA.COM.BR',
+          contato: 'ORLEI / CAMILA',
+        },
+        proponente: { ...PROPONENTE_PRESETS.print_band },
+        itens: [
+          {
+            id: 1,
+            descricao:
+              'ROLO DE ETIQUETA PARA IMPRESSORA TÉRMICA, FABRICADA EM MATERIAL COUCHE BRILHO AUTO ADESIVO - TAMANHO 3,3 CM DE LARGURA X 2,1 CM DE ALTURA, ROLO CONTENDO 3 ETIQUETAS POR FILEIRA COM 35 METROS - 4369 ETIQUETAS NA COR BRANCO - DEVE SER COMPATÍVEL COM IMPRESSORA TÉRMICA ARGOX.',
+            unidade: 'ROLO',
+            quantidade: 45,
+            marca: 'PRINTPRESS',
+            valorUnitario: 18.8,
+          },
+          {
+            id: 2,
+            descricao:
+              'ROLO DE ETIQUETA PARA IMPRESSORA TÉRMICA, FABRICADA EM MATERIAL COUCHE BRILHO AUTO ADESIVO - TAMANHO 3,3 CM DE LARGURA X 2,1 CM DE ALTURA, ROLO CONTENDO 3 ETIQUETAS POR FILEIRA COM 35 METROS - 4369 ETIQUETAS NA COR VERMELHA - DEVE SER COMPATÍVEL COM IMPRESSORA TÉRMICA ARGOX.',
+            unidade: 'ROLO',
+            quantidade: 35,
+            marca: 'PRINTPRESS',
+            valorUnitario: 20.68,
+          },
+        ],
+        valorTotal: 1569.8,
       },
     ],
   };

@@ -566,6 +566,82 @@
         }
       },
       "required": ["id", "ownerId", "name", "path", "folder", "text", "createdAt", "updatedAt"]
+    },
+    "PropostaItem": {
+      "title": "PropostaItem",
+      "description": "Commercial quote or bidding proposal document for Print Band or AG Comércio.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tipo": {
+          "type": "string",
+          "enum": ["proposta_pregao", "orcamento", "carona", "dispensa"],
+          "maxLength": 30
+        },
+        "empresa": {
+          "type": "string",
+          "enum": ["print_band", "ag_comercio"],
+          "maxLength": 20
+        },
+        "referencia": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "dataEmissao": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "validadeDias": {
+          "type": "integer"
+        },
+        "prazoEntrega": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "condicaoPagamento": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "garantia": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "incluirDeclaracoes": {
+          "type": "boolean"
+        },
+        "observacoes": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "destinatario": {
+          "type": "object"
+        },
+        "proponente": {
+          "type": "object"
+        },
+        "itens": {
+          "type": "array"
+        },
+        "valorTotal": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "tipo", "empresa", "dataEmissao", "validadeDias", "incluirDeclaracoes", "destinatario", "proponente", "itens", "valorTotal", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -612,6 +688,10 @@
     "/users/{userId}/folderFiles/{fileId}": {
       "schema": { "$ref": "#/entities/FolderFile" },
       "description": "Indexed edital files for AI queries owned by the user."
+    },
+    "/users/{userId}/propostas/{propostaId}": {
+      "schema": { "$ref": "#/entities/PropostaItem" },
+      "description": "Saved proposals and commercial quotes owned by the user."
     }
   }
 }

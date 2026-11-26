@@ -72,6 +72,13 @@ export const TAB_ROUTES: Record<TabId, TabRouteMeta> = {
     label: 'Cofre & CNDs',
     aliases: ['cofre-cnds', 'cofre', 'cnds', 'anexos'],
   },
+  propostas: {
+    id: 'propostas',
+    slug: 'emissao-proposta',
+    path: '/emissao-proposta',
+    label: 'Emissão de Proposta',
+    aliases: ['emissao-proposta', 'propostas', 'proposta', 'orcamentos'],
+  },
 };
 
 export const MODAL_ACTION_SLUGS: Record<

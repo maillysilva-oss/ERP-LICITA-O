@@ -7,6 +7,7 @@ import {
   CalendarDays,
   Eye,
   FileCheck2,
+  FileSpreadsheet,
   FolderSearch,
   Home,
   Kanban,
@@ -30,6 +31,7 @@ import {
   EmpresaId,
   KanbanCard,
   ModalType,
+  PropostaItem,
   TabId,
 } from './types';
 import {
@@ -58,6 +60,7 @@ import {
   sanitizeKanbanCardPayload,
   sanitizeKanbanColPayload,
   sanitizeMissionPayload,
+  sanitizePropostaPayload,
   subscribeUserWorkspace,
   updateSubDoc,
   updateWorkspaceSound,
@@ -76,6 +79,7 @@ import { EmpenhosView } from './components/EmpenhosView';
 import { ContratosView } from './components/ContratosView';
 import { PastasIAView } from './components/PastasIAView';
 import { AnexosView } from './components/AnexosView';
+import { PropostasView } from './components/PropostasView';
 import { TrelloCardModal } from './components/TrelloCardModal';
 import {
   EntityFormModal,
@@ -99,6 +103,7 @@ const NAV_ITEMS: Array<{
   { id: 'agenda', label: 'Agenda & Prazos', icon: CalendarDays },
   { id: 'atas', label: 'Atas (ARP)', icon: ScrollText },
   { id: 'empenhos', label: 'Empenhos & Dispensas', icon: Sparkles },
+  { id: 'propostas', label: 'Emissão de Proposta', icon: FileSpreadsheet },
   { id: 'contratos', label: 'Comodato & Aluguel', icon: Printer },
   { id: 'pastas', label: 'Pastas de Editais & IA', icon: FolderSearch },
   { id: 'anexos', label: 'Cofre & CNDs', icon: FileCheck2 },
@@ -824,7 +829,8 @@ export default function App() {
       | 'atas'
       | 'empenhos'
       | 'contratos'
-      | 'anexos',
+      | 'anexos'
+      | 'propostas',
     id: number
   ) => {
     const uid = activeFirestoreUid;
@@ -853,6 +859,43 @@ export default function App() {
           trelloCardId: kanbanTarget.trelloCardId,
         }).catch(() => undefined);
       }
+    }
+  };
+
+  const handleSaveProposta = (proposta: PropostaItem, isUpdate: boolean) => {
+    const uid = activeFirestoreUid;
+    if (isUpdate) {
+      setState((prev) => ({
+        ...prev,
+        propostas: prev.propostas.map((p) =>
+          p.id === proposta.id ? proposta : p
+        ),
+      }));
+      showToast('Proposta atualizada com sucesso.');
+      if (uid) {
+        const payload = sanitizePropostaPayload(proposta, uid);
+        void updateSubDoc(uid, 'propostas', String(payload.id), payload).catch(
+          reportAsyncError
+        );
+      }
+      return;
+    }
+
+    triggerReward(
+      40,
+      20,
+      'Proposta salva no histórico com sucesso',
+      false,
+      (prev) => ({
+        ...prev,
+        propostas: [proposta, ...prev.propostas.filter((p) => p.id !== proposta.id)],
+      })
+    );
+    if (uid) {
+      const payload = sanitizePropostaPayload(proposta, uid);
+      void createSubDoc(uid, 'propostas', String(payload.id), payload).catch(
+        reportAsyncError
+      );
     }
   };
 
@@ -2183,6 +2226,15 @@ export default function App() {
                 openExecutorModal('anexos', type, null, emp)
               }
               onDeleteAnexo={(id) => handleDeleteItem('anexos', id)}
+            />
+          )}
+
+          {activeTab === 'propostas' && (
+            <PropostasView
+              state={state}
+              onSaveProposta={handleSaveProposta}
+              onDeleteProposta={(id) => handleDeleteItem('propostas', id)}
+              onNotify={showToast}
             />
           )}
         </main>
