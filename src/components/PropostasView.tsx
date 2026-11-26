@@ -39,6 +39,7 @@ import {
   integerToWordsPt,
   valorPorExtenso,
 } from '../services/proposalExport';
+import { PrintPressFullLogo } from './PrintPressLogo';
 
 interface PropostasViewProps {
   state: AppState;
@@ -1422,20 +1423,8 @@ export function PropostasView({
         >
           <div className="bg-white text-zinc-900 rounded-xl border border-zinc-300 shadow-xl p-6 sm:p-8 text-[11px] leading-snug space-y-4">
             {/* Centered PrintPress Header Logo */}
-            <div className="flex flex-col items-center justify-center pb-2 border-b border-zinc-200">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-orange-500 flex items-center justify-center text-white font-black text-xl italic">
-                  P
-                </div>
-                <div className="leading-none">
-                  <span className="text-2xl font-extrabold italic tracking-tight text-zinc-900">
-                    PrintPress
-                  </span>
-                  <span className="block text-[9px] font-extrabold italic tracking-[0.25em] text-orange-500 text-right -mt-0.5">
-                    SOLUÇÕES
-                  </span>
-                </div>
-              </div>
+            <div className="flex flex-col items-center justify-center pb-3 border-b border-zinc-200">
+              <PrintPressFullLogo className="h-14" />
             </div>
 
             {/* Title & Reference */}

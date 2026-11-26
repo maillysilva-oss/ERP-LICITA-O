@@ -17,6 +17,7 @@ import {
   WidthType,
 } from 'docx';
 import { PropostaItem, PropostaTipo } from '../types';
+import { PRINTPRESS_P_PATHS } from '../components/PrintPressLogo';
 
 const MONTHS_PT = [
   'janeiro',
@@ -202,8 +203,8 @@ async function renderPrintPressLogo(): Promise<{
   dataUrl: string;
   bytes: Uint8Array;
 }> {
-  const width = 620;
-  const height = 140;
+  const width = 964;
+  const height = 332;
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -212,43 +213,60 @@ async function renderPrintPressLogo(): Promise<{
   if (ctx) {
     ctx.clearRect(0, 0, width, height);
 
-    // Orange P Mark
+    // Exact vectorized PrintPress "P" folded-ribbon emblem (from PRINTPRESS_P_PATHS)
     ctx.save();
-    ctx.translate(105, 16);
-    ctx.fillStyle = '#F5821F';
-    ctx.beginPath();
-    ctx.roundRect(0, 0, 74, 74, 24);
-    ctx.fill();
+    ctx.translate(-52, -22);
+    ctx.scale(2.68, 2.68);
 
-    // Cutout / inner white stylized "P" shapes matching PrintPress brand
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(14, 14, 18, 48);
-    ctx.beginPath();
-    ctx.arc(44, 34, 16, 0, Math.PI * 2);
-    ctx.fill();
+    const mainGrad = ctx.createLinearGradient(34, 14, 98, 86);
+    mainGrad.addColorStop(0, '#F99D2B');
+    mainGrad.addColorStop(0.55, '#F47A20');
+    mainGrad.addColorStop(1, '#EB6519');
+    ctx.fillStyle = mainGrad;
+    ctx.fill(new Path2D(PRINTPRESS_P_PATHS.main));
 
-    ctx.fillStyle = '#F5821F';
-    ctx.beginPath();
-    ctx.arc(44, 34, 8, 0, Math.PI * 2);
-    ctx.fill();
+    const foldGrad = ctx.createLinearGradient(26, 62, 54, 92);
+    foldGrad.addColorStop(0, 'rgba(238, 112, 28, 0.55)');
+    foldGrad.addColorStop(1, 'rgba(223, 87, 20, 0.55)');
+    ctx.fillStyle = foldGrad;
+    ctx.fill(new Path2D(PRINTPRESS_P_PATHS.fold));
 
-    ctx.fillStyle = '#FFFFFF';
-    ctx.beginPath();
-    ctx.roundRect(14, 76, 18, 22, 6);
-    ctx.fillStyle = '#F5821F';
-    ctx.fill();
+    const ribbonGrad = ctx.createLinearGradient(26, 72, 63, 126);
+    ribbonGrad.addColorStop(0, '#F7941D');
+    ribbonGrad.addColorStop(0.5, '#F2751E');
+    ribbonGrad.addColorStop(1, '#EB6519');
+    ctx.fillStyle = ribbonGrad;
+    ctx.fill(new Path2D(PRINTPRESS_P_PATHS.ribbon));
+
+    ctx.strokeStyle = 'rgba(251, 176, 64, 0.8)';
+    ctx.lineWidth = 1.2;
+    ctx.lineCap = 'round';
+    ctx.stroke(new Path2D(PRINTPRESS_P_PATHS.highlight));
     ctx.restore();
 
     // Wordmark "PrintPress"
-    ctx.fillStyle = '#111827';
-    ctx.font = 'italic bold 56px Arial, Helvetica, sans-serif';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('PrintPress', 202, 58);
+    const startX = 286;
+    let fontSize = 120;
+    ctx.font = `italic 800 ${fontSize}px "Plus Jakarta Sans", "Segoe UI", Arial, Helvetica, sans-serif`;
+    let wordWidth = ctx.measureText('PrintPress').width;
+    const maxWordWidth = width - startX - 16;
+    if (wordWidth > maxWordWidth) {
+      fontSize = Math.floor(fontSize * (maxWordWidth / wordWidth));
+      ctx.font = `italic 800 ${fontSize}px "Plus Jakarta Sans", "Segoe UI", Arial, Helvetica, sans-serif`;
+      wordWidth = ctx.measureText('PrintPress').width;
+    }
 
-    // Subtitle "SOLUÇÕES"
-    ctx.fillStyle = '#F5821F';
-    ctx.font = 'italic bold 20px Arial, Helvetica, sans-serif';
-    ctx.fillText('SOLUÇÕES', 388, 96);
+    ctx.fillStyle = '#111111';
+    ctx.textBaseline = 'alphabetic';
+    ctx.textAlign = 'left';
+    ctx.fillText('PrintPress', startX, 224);
+
+    // Subtitle "SOLUÇÕES" right-aligned below "Press"
+    ctx.fillStyle = '#F47A20';
+    ctx.font =
+      'italic 600 38px "Plus Jakarta Sans", "Segoe UI", Arial, Helvetica, sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText('S O L U Ç Õ E S', startX + wordWidth - 4, 280);
   }
 
   const dataUrl = canvas.toDataURL('image/png');
@@ -287,8 +305,8 @@ export async function exportProposalPdf(proposta: PropostaItem): Promise<void> {
 
   const drawHeaderAndFooter = (pageNum: number, totalPages: number) => {
     doc.setPage(pageNum);
-    // Centered Header Logo
-    doc.addImage(logoUrl, 'PNG', (pageWidth - 54) / 2, 7, 54, 12.2);
+    // Centered Header Logo (exact 241:83 aspect ratio -> 48mm x 16.5mm)
+    doc.addImage(logoUrl, 'PNG', (pageWidth - 48) / 2, 6, 48, 16.53);
 
     // Exact 3-column PrintPress Footer
     const footY = pageHeight - 17;
@@ -324,7 +342,7 @@ export async function exportProposalPdf(proposta: PropostaItem): Promise<void> {
     );
   };
 
-  let y = 24;
+  let y = 27;
 
   // Document type / reference strip (only if reference present or non-default)
   const docLabel = getTipoDocumentLabel(proposta.tipo);
@@ -392,7 +410,7 @@ export async function exportProposalPdf(proposta: PropostaItem): Promise<void> {
   const prop = proposta.proponente;
   autoTable(doc, {
     startY: y,
-    margin: { left: marginX, right: marginX, top: 24, bottom: 24 },
+    margin: { left: marginX, right: marginX, top: 27, bottom: 24 },
     theme: 'grid',
     styles: {
       font: 'helvetica',
@@ -498,7 +516,7 @@ export async function exportProposalPdf(proposta: PropostaItem): Promise<void> {
 
   autoTable(doc, {
     startY: y,
-    margin: { left: marginX, right: marginX, top: 24, bottom: 24 },
+    margin: { left: marginX, right: marginX, top: 27, bottom: 24 },
     theme: 'grid',
     headStyles: {
       fillColor: [244, 244, 245],
@@ -1134,7 +1152,7 @@ export async function exportProposalDocx(proposta: PropostaItem): Promise<void> 
                   new ImageRun({
                     type: 'png',
                     data: logoBytes,
-                    transformation: { width: 170, height: 38 },
+                    transformation: { width: 168, height: 58 },
                   }),
                 ],
               }),
