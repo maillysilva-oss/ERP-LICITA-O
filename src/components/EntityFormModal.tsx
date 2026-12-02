@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import {
   AppState,
+  AtaAditivo,
   AtaItem,
   Attachment,
   BRAZIL_STATES,
@@ -49,6 +50,7 @@ export interface KanbanFormExtras {
   checklist: ChecklistItem[];
   comments: CardComment[];
   ataItens?: AtaItem[];
+  ataAditivos?: AtaAditivo[];
   empenhoItensBaixa?: EmpenhoBaixaItem[];
 }
 
@@ -620,7 +622,15 @@ export function EntityFormModal({
       modalType === 'kanban'
         ? { labels, checklist, comments }
         : modalType === 'ata'
-          ? { labels: [], checklist: [], comments: [], ataItens: cleanedAtaItens }
+          ? {
+              labels: [],
+              checklist: [],
+              comments: [],
+              ataItens: cleanedAtaItens,
+              ataAditivos: existingAta?.aditivos
+                ? existingAta.aditivos.map((ad) => ({ ...ad }))
+                : [],
+            }
           : modalType === 'empenho'
             ? {
                 labels: [],

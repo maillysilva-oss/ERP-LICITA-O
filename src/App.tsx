@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import {
   AppState,
+  AtaAditivo,
   Attachment,
   EMPENHO_STEPS,
   EmpresaId,
@@ -53,6 +54,7 @@ import {
   resetWorkspaceInFirestore,
   sanitizeAgendaPayload,
   sanitizeAnexoPayload,
+  sanitizeAtaAditivos,
   sanitizeAtaPayload,
   sanitizeContratoPayload,
   sanitizeEmpenhoPayload,
@@ -870,6 +872,62 @@ export default function App() {
     }
   };
 
+  const handleSaveAtaAditivos = (
+    ataId: number,
+    nextAditivos: AtaAditivo[],
+    updates?: { vigenca?: string; valorTotal?: number }
+  ) => {
+    const uid = activeFirestoreUid;
+    const existingAta = state.atas.find((a) => a.id === ataId);
+    if (!existingAta) return;
+
+    const prevCount = (existingAta.aditivos || []).length;
+    const nextValorTotal =
+      updates?.valorTotal !== undefined
+        ? Math.max(0, Number(updates.valorTotal))
+        : Number(existingAta.valorTotal || 0);
+    const nextSaldoCarona =
+      existingAta.adesao === 'COM' ? nextValorTotal * 2 : 0;
+    const nextVigenca =
+      updates?.vigenca !== undefined ? updates.vigenca : existingAta.vigenca;
+
+    const updatedAta = {
+      ...existingAta,
+      aditivos: nextAditivos,
+      vigenca: nextVigenca,
+      valorTotal: nextValorTotal,
+      saldoCarona: nextSaldoCarona,
+    };
+
+    setState((prev) => ({
+      ...prev,
+      atas: prev.atas.map((a) => (a.id === ataId ? updatedAta : a)),
+    }));
+
+    showToast(
+      nextAditivos.length > prevCount
+        ? 'Termo aditivo registrado na Ata.'
+        : 'Termo aditivo removido.'
+    );
+
+    if (uid) {
+      const sanitizedAditivos = sanitizeAtaAditivos(nextAditivos);
+      const firestorePatch: Record<string, unknown> = {
+        aditivos: sanitizedAditivos,
+      };
+      if (updates?.vigenca !== undefined) {
+        firestorePatch.vigenca = nextVigenca;
+      }
+      if (updates?.valorTotal !== undefined) {
+        firestorePatch.valorTotal = nextValorTotal;
+        firestorePatch.saldoCarona = nextSaldoCarona;
+      }
+      void updateSubDoc(uid, 'atas', String(ataId), firestorePatch).catch(
+        reportAsyncError
+      );
+    }
+  };
+
   const handleSaveProposta = (proposta: PropostaItem, isUpdate: boolean) => {
     const uid = activeFirestoreUid;
     if (isUpdate) {
@@ -1675,6 +1733,7 @@ export default function App() {
       const uf = (data.uf || inferUFFromText(data.orgao) || '').toUpperCase();
       const empresa = cleanFormEmpresa(data.empresa);
       const itens = extras?.ataItens || [];
+      const aditivos = extras?.ataAditivos;
 
       if (currentEditId) {
         const existingAta = state.atas.find((a) => a.id === currentEditId);
@@ -1691,6 +1750,7 @@ export default function App() {
           saldoCarona: adesao === 'COM' ? valorTotal * 2 : 0,
           vigenca: data.vigenca || '',
           itens,
+          aditivos: aditivos ?? existingAta.aditivos ?? [],
         };
         setState((prev) => ({
           ...prev,
@@ -1710,6 +1770,7 @@ export default function App() {
             saldoCarona: payload.saldoCarona,
             vigenca: payload.vigenca,
             itens: payload.itens,
+            aditivos: payload.aditivos,
           }).catch(reportAsyncError);
         }
         return;
@@ -1727,6 +1788,7 @@ export default function App() {
         saldoCarona: adesao === 'COM' ? valorTotal * 2 : 0,
         vigenca: data.vigenca || '',
         itens,
+        aditivos: [],
       };
       triggerReward(40, 20, 'Ata cadastrada com sucesso', false, (prev) => ({
         ...prev,
@@ -2230,6 +2292,7 @@ export default function App() {
                 openExecutorModal('empenhos', 'empenho', null, ata.empresa, ata.id)
               }
               onDeleteAta={(id) => handleDeleteItem('atas', id)}
+              onSaveAditivos={handleSaveAtaAditivos}
             />
           )}
 

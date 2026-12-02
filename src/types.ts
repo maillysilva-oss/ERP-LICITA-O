@@ -127,6 +127,16 @@ export interface AtaItem {
   valorUnitario: number;
 }
 
+export interface AtaAditivo {
+  id: number;
+  numero: string;
+  tipo: string;
+  dataAssinatura: string;
+  novaVigencia: string;
+  valorAditivo: number;
+  observacao: string;
+}
+
 export interface AtaARP {
   id: number;
   numero: string;
@@ -139,6 +149,7 @@ export interface AtaARP {
   saldoCarona: number;
   vigenca: string;
   itens?: AtaItem[];
+  aditivos?: AtaAditivo[];
 }
 
 export interface EmpenhoBaixaItem {

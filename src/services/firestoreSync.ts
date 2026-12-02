@@ -18,6 +18,7 @@ import {
   AgendaItem,
   AnexoItem,
   AppState,
+  AtaAditivo,
   AtaARP,
   AtaItem,
   Attachment,
@@ -160,6 +161,21 @@ function sanitizeAtaItens(itens?: AtaItem[]): AtaItem[] {
     }));
 }
 
+export function sanitizeAtaAditivos(aditivos?: AtaAditivo[]): AtaAditivo[] {
+  return (aditivos || [])
+    .filter((a) => String(a?.numero || '').trim().length > 0)
+    .slice(0, 50)
+    .map((item, idx) => ({
+      id: cleanInt(item.id, Date.now() + idx + 1),
+      numero: cleanStr(item.numero, 100, 'Termo Aditivo'),
+      tipo: cleanStr(item.tipo, 60, 'Prazo'),
+      dataAssinatura: cleanStr(item.dataAssinatura, 32, ''),
+      novaVigencia: cleanStr(item.novaVigencia, 32, ''),
+      valorAditivo: cleanNonNegNumber(item.valorAditivo),
+      observacao: cleanStr(item.observacao, 500, ''),
+    }));
+}
+
 function sanitizeEmpenhoBaixaItens(
   itens?: EmpenhoBaixaItem[]
 ): EmpenhoBaixaItem[] {
@@ -189,6 +205,7 @@ export function sanitizeAtaPayload(item: AtaARP, uid: string) {
     saldoCarona: cleanNonNegNumber(item.saldoCarona),
     vigenca: cleanStr(item.vigenca, 32, ''),
     itens: sanitizeAtaItens(item.itens),
+    aditivos: sanitizeAtaAditivos(item.aditivos),
   };
 }
 
@@ -568,6 +585,17 @@ export function subscribeUserWorkspace(
             unidade: String(row.unidade || 'UNIDADE'),
             quantidade: Number(row.quantidade || 0),
             valorUnitario: Number(row.valorUnitario || 0),
+          }))
+        : [],
+      aditivos: Array.isArray(d.aditivos)
+        ? (d.aditivos as Array<Record<string, unknown>>).map((row, idx) => ({
+            id: Number(row.id || idx + 1),
+            numero: String(row.numero || ''),
+            tipo: String(row.tipo || 'Prazo'),
+            dataAssinatura: String(row.dataAssinatura || ''),
+            novaVigencia: String(row.novaVigencia || ''),
+            valorAditivo: Number(row.valorAditivo || 0),
+            observacao: String(row.observacao || ''),
           }))
         : [],
     }),

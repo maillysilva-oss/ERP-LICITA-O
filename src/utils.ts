@@ -808,6 +808,17 @@ export function buildDemoState(current: AppState): AppState {
             valorUnitario: 1200,
           },
         ],
+        aditivos: [
+          {
+            id: 30191,
+            numero: '1º Termo Aditivo',
+            tipo: 'Prazo',
+            dataAssinatura: fmtDateMonthsAgo(1, 10),
+            novaVigencia: fmtDate(180),
+            valorAditivo: 0,
+            observacao: 'Prorrogação excepcional de vigência conforme solicitação da Secretaria de Saúde.',
+          },
+        ],
       },
       {
         id: 302,

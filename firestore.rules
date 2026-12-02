@@ -144,7 +144,7 @@ service cloud.firestore {
 
     function isValidAtaARP(data, userId) {
       return data.keys().hasAll(['id', 'ownerId', 'numero', 'orgao', 'objeto', 'adesao', 'valorTotal', 'saldoCarona', 'vigenca', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'ownerId', 'numero', 'orgao', 'uf', 'empresa', 'objeto', 'adesao', 'valorTotal', 'saldoCarona', 'vigenca', 'itens', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'numero', 'orgao', 'uf', 'empresa', 'objeto', 'adesao', 'valorTotal', 'saldoCarona', 'vigenca', 'itens', 'aditivos', 'createdAt', 'updatedAt'])
         && data.id is int && data.id > 0
         && data.ownerId is string && data.ownerId.size() <= 128 && data.ownerId == userId
         && data.numero is string && data.numero.size() >= 1 && data.numero.size() <= 100
@@ -165,6 +165,19 @@ service cloud.firestore {
             && data.itens[0].unidade is string && data.itens[0].unidade.size() <= 40
             && (data.itens[0].quantidade is int || data.itens[0].quantidade is float) && data.itens[0].quantidade >= 0
             && (data.itens[0].valorUnitario is int || data.itens[0].valorUnitario is float) && data.itens[0].valorUnitario >= 0
+          ))
+        ))
+        && (!('aditivos' in data) || (
+          data.aditivos is list && data.aditivos.size() <= 50
+          && (data.aditivos.size() == 0 || (
+            data.aditivos[0] is map
+            && data.aditivos[0].id is int && data.aditivos[0].id > 0
+            && data.aditivos[0].numero is string && data.aditivos[0].numero.size() >= 1 && data.aditivos[0].numero.size() <= 100
+            && data.aditivos[0].tipo is string && data.aditivos[0].tipo.size() <= 60
+            && data.aditivos[0].dataAssinatura is string && data.aditivos[0].dataAssinatura.size() <= 32
+            && data.aditivos[0].novaVigencia is string && data.aditivos[0].novaVigencia.size() <= 32
+            && (data.aditivos[0].valorAditivo is int || data.aditivos[0].valorAditivo is float) && data.aditivos[0].valorAditivo >= 0
+            && data.aditivos[0].observacao is string && data.aditivos[0].observacao.size() <= 500
           ))
         ))
         && data.createdAt is timestamp
@@ -438,7 +451,11 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && parentWorkspaceExists(userId)
-          && incoming().diff(existing()).affectedKeys().hasOnly(['numero', 'orgao', 'uf', 'empresa', 'objeto', 'adesao', 'valorTotal', 'saldoCarona', 'vigenca', 'itens', 'updatedAt']);
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['numero', 'orgao', 'uf', 'empresa', 'objeto', 'adesao', 'valorTotal', 'saldoCarona', 'vigenca', 'itens', 'aditivos', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['aditivos', 'vigenca', 'valorTotal', 'saldoCarona', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['aditivos', 'updatedAt'])
+          );
         allow delete: if isValidId(userId) && isValidId(ataId) && isOwner(userId) && existing().ownerId == request.auth.uid && parentWorkspaceExists(userId);
       }
 

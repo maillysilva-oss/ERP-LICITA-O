@@ -346,6 +346,10 @@
           "type": "array",
           "description": "Bounded list of up to 100 registered ARP items (id, descricao, unidade, quantidade, valorUnitario)."
         },
+        "aditivos": {
+          "type": "array",
+          "description": "Bounded list of up to 50 addenda (Termos Aditivos) for the ARP (id, numero, tipo, dataAssinatura, novaVigencia, valorAditivo, observacao)."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
