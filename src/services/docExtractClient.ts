@@ -1,0 +1,311 @@
+import { AtaARP, AtaItem } from '../types';
+import { extractFileText } from '../utils';
+
+export interface ExtractedAtaPayload {
+  numero: string;
+  orgao: string;
+  uf: string;
+  empresa: 'print_band' | 'ag_comercio' | '';
+  objeto: string;
+  adesao: 'COM' | 'SEM';
+  vigenca: string;
+  valorTotal: number;
+  itens: Array<{
+    descricao: string;
+    unidade: string;
+    quantidade: number;
+    valorUnitario: number;
+  }>;
+}
+
+export interface ExtractedEmpenhoItemPayload {
+  descricao: string;
+  unidade: string;
+  quantidade: number;
+  valorUnitario: number;
+  matchedAtaItemId: number;
+}
+
+export interface ExtractedEmpenhoPayload {
+  tipo: 'Empenho' | 'Dispensa';
+  numero: string;
+  orgao: string;
+  empresa: 'print_band' | 'ag_comercio' | '';
+  dataVenda: string;
+  prazo: string;
+  valor: number;
+  ataNumeroReferencia: string;
+  suggestedAtaId: string;
+  itens: ExtractedEmpenhoItemPayload[];
+}
+
+const MAX_BINARY_BYTES = 6 * 1024 * 1024;
+
+function readFileAsBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      const commaIdx = result.indexOf(',');
+      resolve(commaIdx >= 0 ? result.slice(commaIdx + 1) : result);
+    };
+    reader.onerror = () => reject(new Error('Falha ao ler arquivo local.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function prepareDocumentInput(file: File): Promise<{
+  fileName: string;
+  mimeType: string;
+  fileBase64?: string;
+  documentText?: string;
+}> {
+  const ext = file.name.split('.').pop()?.toLowerCase() || '';
+  const isPdfOrImage =
+    ext === 'pdf' ||
+    file.type === 'application/pdf' ||
+    ['png', 'jpg', 'jpeg', 'webp'].includes(ext) ||
+    file.type.startsWith('image/');
+
+  if (isPdfOrImage && file.size <= MAX_BINARY_BYTES) {
+    const fileBase64 = await readFileAsBase64(file);
+    const mimeType =
+      file.type ||
+      (ext === 'pdf'
+        ? 'application/pdf'
+        : ext === 'png'
+          ? 'image/png'
+          : ext === 'webp'
+            ? 'image/webp'
+            : 'image/jpeg');
+    return {
+      fileName: file.name,
+      mimeType,
+      fileBase64,
+    };
+  }
+
+  const documentText = await extractFileText(file);
+  if (!documentText || documentText.startsWith('[Erro ao extrair')) {
+    throw new Error(
+      'Não foi possível extrair o conteúdo deste arquivo. Tente enviar um PDF de até 6 MB, XLSX, DOCX ou TXT.'
+    );
+  }
+  return {
+    fileName: file.name,
+    mimeType: file.type || 'text/plain',
+    documentText,
+  };
+}
+
+export async function extractAtaFromDocument(
+  file: File
+): Promise<ExtractedAtaPayload> {
+  const input = await prepareDocumentInput(file);
+  const resp = await fetch('/api/doc-extract', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      mode: 'ata',
+      ...input,
+    }),
+  });
+
+  const data = (await resp.json().catch(() => ({}))) as {
+    available?: boolean;
+    ata?: ExtractedAtaPayload;
+    error?: string;
+    reason?: string;
+  };
+
+  if (!resp.ok || data.error) {
+    throw new Error(
+      data.error || `Erro ao analisar documento (HTTP ${resp.status}).`
+    );
+  }
+  if (!data.available || !data.ata) {
+    throw new Error(
+      'Leitura automática com IA indisponível no momento. Verifique a configuração da API.'
+    );
+  }
+  return data.ata;
+}
+
+export async function extractEmpenhoFromDocument(
+  file: File,
+  atas: AtaARP[],
+  selectedAtaId?: string
+): Promise<ExtractedEmpenhoPayload> {
+  const input = await prepareDocumentInput(file);
+  const candidateAtas = atas.slice(0, 40).map((a) => ({
+    id: a.id,
+    numero: a.numero,
+    orgao: a.orgao,
+    itens: (a.itens || []).slice(0, 100).map((it) => ({
+      id: it.id,
+      descricao: it.descricao,
+      unidade: it.unidade,
+      valorUnitario: it.valorUnitario,
+    })),
+  }));
+
+  const resp = await fetch('/api/doc-extract', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      mode: 'empenho',
+      ...input,
+      candidateAtas,
+      selectedAtaId: selectedAtaId || '',
+    }),
+  });
+
+  const data = (await resp.json().catch(() => ({}))) as {
+    available?: boolean;
+    empenho?: ExtractedEmpenhoPayload;
+    error?: string;
+  };
+
+  if (!resp.ok || data.error) {
+    throw new Error(
+      data.error || `Erro ao ler Nota de Empenho (HTTP ${resp.status}).`
+    );
+  }
+  if (!data.available || !data.empenho) {
+    throw new Error(
+      'Leitura automática com IA indisponível no momento. Verifique a configuração da API.'
+    );
+  }
+  return data.empenho;
+}
+
+function normalizeMatchTokens(text: string): string[] {
+  return text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .split(/\s+/)
+    .filter((t) => t.length >= 2);
+}
+
+export function findBestMatchingAta(
+  extracted: ExtractedEmpenhoPayload,
+  atas: AtaARP[]
+): AtaARP | null {
+  if (atas.length === 0) return null;
+
+  if (extracted.suggestedAtaId) {
+    const direct = atas.find(
+      (a) => String(a.id) === String(extracted.suggestedAtaId)
+    );
+    if (direct) return direct;
+  }
+
+  const refNorm = extracted.ataNumeroReferencia
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+  if (refNorm.length >= 3) {
+    const byNum = atas.find((a) => {
+      const aNorm = a.numero.toLowerCase().replace(/[^a-z0-9]/g, '');
+      return aNorm.includes(refNorm) || refNorm.includes(aNorm);
+    });
+    if (byNum) return byNum;
+  }
+
+  const orgaoTokens = new Set(normalizeMatchTokens(extracted.orgao));
+  if (orgaoTokens.size > 0) {
+    let best: { ata: AtaARP; score: number } | null = null;
+    for (const ata of atas) {
+      const aTokens = normalizeMatchTokens(ata.orgao);
+      let hits = 0;
+      aTokens.forEach((t) => {
+        if (orgaoTokens.has(t)) hits += 1;
+      });
+      const score = aTokens.length > 0 ? hits / aTokens.length : 0;
+      if (score >= 0.45 && (!best || score > best.score)) {
+        best = { ata, score };
+      }
+    }
+    if (best) return best.ata;
+  }
+
+  return null;
+}
+
+export function matchEmpenhoItemsToAta(
+  extractedItems: ExtractedEmpenhoItemPayload[],
+  ataItems: AtaItem[]
+): {
+  baixaMap: Record<number, number>;
+  matchedCount: number;
+  unmatchedItems: ExtractedEmpenhoItemPayload[];
+} {
+  const baixaMap: Record<number, number> = {};
+  const unmatchedItems: ExtractedEmpenhoItemPayload[] = [];
+  let matchedCount = 0;
+
+  if (!ataItems.length || !extractedItems.length) {
+    return {
+      baixaMap,
+      matchedCount: 0,
+      unmatchedItems: [...extractedItems],
+    };
+  }
+
+  const ataById = new Map<number, AtaItem>(ataItems.map((i) => [i.id, i]));
+
+  for (const extItem of extractedItems) {
+    let target: AtaItem | undefined =
+      extItem.matchedAtaItemId > 0
+        ? ataById.get(extItem.matchedAtaItemId)
+        : undefined;
+
+    if (!target) {
+      const extTokens = normalizeMatchTokens(extItem.descricao);
+      const extTokenSet = new Set(extTokens);
+      let bestScore = 0;
+
+      for (const candidate of ataItems) {
+        const candTokens = normalizeMatchTokens(candidate.descricao);
+        if (candTokens.length === 0 || extTokens.length === 0) continue;
+
+        let overlap = 0;
+        for (const t of candTokens) {
+          if (extTokenSet.has(t)) overlap += 1;
+        }
+        const jaccard =
+          overlap /
+          Math.max(1, new Set([...candTokens, ...extTokens]).size);
+
+        let priceBonus = 0;
+        if (
+          extItem.valorUnitario > 0 &&
+          candidate.valorUnitario > 0 &&
+          Math.abs(extItem.valorUnitario - candidate.valorUnitario) /
+            Math.max(extItem.valorUnitario, candidate.valorUnitario) <=
+            0.05
+        ) {
+          priceBonus = 0.25;
+        }
+
+        const totalScore = jaccard + priceBonus;
+        if (totalScore > bestScore && totalScore >= 0.35) {
+          bestScore = totalScore;
+          target = candidate;
+        }
+      }
+    }
+
+    if (target) {
+      baixaMap[target.id] = Number(
+        ((baixaMap[target.id] || 0) + Number(extItem.quantidade || 0)).toFixed(4)
+      );
+      matchedCount += 1;
+    } else {
+      unmatchedItems.push(extItem);
+    }
+  }
+
+  return { baixaMap, matchedCount, unmatchedItems };
+}

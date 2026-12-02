@@ -1,11 +1,14 @@
 import { ChangeEvent, DragEvent, FormEvent, useRef, useState } from 'react';
 import {
   CheckSquare,
+  FileSearch,
   ListChecks,
+  Loader2,
   MessageSquare,
   PackageCheck,
   Paperclip,
   Plus,
+  Sparkles,
   Tag,
   Trash2,
   Upload,
@@ -33,6 +36,13 @@ import {
   inferUFFromText,
   readFilesAsAttachments,
 } from '../utils';
+import {
+  extractAtaFromDocument,
+  extractEmpenhoFromDocument,
+  ExtractedEmpenhoPayload,
+  findBestMatchingAta,
+  matchEmpenhoItemsToAta,
+} from '../services/docExtractClient';
 
 export interface KanbanFormExtras {
   labels: string[];
@@ -119,6 +129,13 @@ export function EntityFormModal({
   const [orgaoValue, setOrgaoValue] = useState<string>(
     () => existingEmpenho?.orgao || initialLinkedAta?.orgao || ''
   );
+  const [ataNumero, setAtaNumero] = useState<string>(() => existingAta?.numero || '');
+  const [ataAdesao, setAtaAdesao] = useState<'COM' | 'SEM'>(
+    () => (existingAta?.adesao === 'SEM' ? 'SEM' : 'COM')
+  );
+  const [ataOrgao, setAtaOrgao] = useState<string>(() => existingAta?.orgao || '');
+  const [ataObjeto, setAtaObjeto] = useState<string>(() => existingAta?.objeto || '');
+  const [ataVigenca, setAtaVigenca] = useState<string>(() => existingAta?.vigenca || '');
   const [ataUf, setAtaUf] = useState<string>(() => existingAta?.uf || '');
   const [ataUfManual, setAtaUfManual] = useState<boolean>(() =>
     Boolean(existingAta?.uf)
@@ -136,6 +153,18 @@ export function EntityFormModal({
   const [selectedAtaId, setSelectedAtaId] = useState<string>(() =>
     String(existingEmpenho?.ataId || defaultAtaId || '')
   );
+  const [empenhoTipo, setEmpenhoTipo] = useState<'Empenho' | 'Dispensa'>(
+    () => (existingEmpenho?.tipo === 'Dispensa' ? 'Dispensa' : 'Empenho')
+  );
+  const [empenhoNumero, setEmpenhoNumero] = useState<string>(
+    () => existingEmpenho?.numero || ''
+  );
+  const [empenhoDataVenda, setEmpenhoDataVenda] = useState<string>(
+    () => existingEmpenho?.dataVenda || fmtDate(0)
+  );
+  const [empenhoPrazo, setEmpenhoPrazo] = useState<string>(
+    () => existingEmpenho?.prazo || ''
+  );
   const [empenhoValor, setEmpenhoValor] = useState<string>(() =>
     existingEmpenho ? String(existingEmpenho.valor ?? '') : ''
   );
@@ -151,6 +180,15 @@ export function EntityFormModal({
     return map;
   });
 
+  const [isExtractingDoc, setIsExtractingDoc] = useState<boolean>(false);
+  const [extractFeedback, setExtractFeedback] = useState<{
+    type: 'success' | 'warning' | 'error';
+    text: string;
+    unmatched?: string[];
+  } | null>(null);
+  const [lastExtractedEmpenho, setLastExtractedEmpenho] =
+    useState<ExtractedEmpenhoPayload | null>(null);
+
   const [anexoNome, setAnexoNome] = useState<string>('');
   const [anexoLink, setAnexoLink] = useState<string>('');
   const [isDraggingFiles, setIsDraggingFiles] = useState<boolean>(false);
@@ -163,12 +201,202 @@ export function EntityFormModal({
   const labelCls = 'text-xs font-semibold text-zinc-300 block';
 
   const supportsFileDrop =
-    modalType === 'kanban' || modalType === 'empenho' || modalType === 'anexo';
+    modalType === 'kanban' ||
+    modalType === 'ata' ||
+    modalType === 'empenho' ||
+    modalType === 'anexo';
 
-  const attachIncomingFiles = async (files: FileList | File[] | null) => {
+  const runAtaPdfExtraction = async (file: File) => {
+    setIsExtractingDoc(true);
+    setExtractFeedback(null);
+    try {
+      const extracted = await extractAtaFromDocument(file);
+      if (extracted.empresa) {
+        setSelectedEmpresa(extracted.empresa);
+      }
+      if (extracted.numero) setAtaNumero(extracted.numero);
+      if (extracted.adesao) setAtaAdesao(extracted.adesao);
+      if (extracted.orgao) setAtaOrgao(extracted.orgao);
+      const nextUf =
+        extracted.uf ||
+        (extracted.orgao ? inferUFFromText(extracted.orgao) : '');
+      if (nextUf) {
+        setAtaUf(nextUf);
+        setAtaUfManual(true);
+      }
+      if (extracted.objeto) setAtaObjeto(extracted.objeto);
+      if (extracted.vigenca) setAtaVigenca(extracted.vigenca);
+
+      const baseId = Date.now();
+      const mappedItens: AtaItem[] = extracted.itens.map((it, idx) => ({
+        id: baseId + idx + 1,
+        descricao: it.descricao,
+        unidade: it.unidade || 'UNIDADE',
+        quantidade: Number(it.quantidade || 0),
+        valorUnitario: Number(it.valorUnitario || 0),
+      }));
+
+      if (mappedItens.length > 0) {
+        setAtaItens(mappedItens);
+        setAtaValorManual(false);
+        const sum = mappedItens.reduce(
+          (acc, i) => acc + i.quantidade * i.valorUnitario,
+          0
+        );
+        setAtaValorTotal(
+          sum > 0
+            ? sum.toFixed(2)
+            : extracted.valorTotal > 0
+              ? extracted.valorTotal.toFixed(2)
+              : ''
+        );
+      } else if (extracted.valorTotal > 0) {
+        setAtaValorTotal(extracted.valorTotal.toFixed(2));
+      }
+
+      setExtractFeedback({
+        type: mappedItens.length > 0 ? 'success' : 'warning',
+        text:
+          mappedItens.length > 0
+            ? `Documento "${file.name}" lido com sucesso: ${mappedItens.length} item(ns) extraído(s) da planilha. Confira os dados antes de salvar.`
+            : `Dados gerais de "${file.name}" preenchidos, mas nenhuma linha de tabela foi encontrada automaticamente. Adicione os itens manualmente se necessário.`,
+      });
+    } catch (error) {
+      setExtractFeedback({
+        type: 'error',
+        text:
+          error instanceof Error
+            ? error.message
+            : 'Não foi possível ler o PDF da Ata/Contrato.',
+      });
+    } finally {
+      setIsExtractingDoc(false);
+    }
+  };
+
+  const applyEmpenhoMatchToAta = (
+    extracted: ExtractedEmpenhoPayload,
+    ataTarget: AppState['atas'][number] | null
+  ) => {
+    if (!ataTarget || !ataTarget.itens || ataTarget.itens.length === 0) {
+      if (extracted.valor > 0) {
+        setEmpenhoValor(extracted.valor.toFixed(2));
+      }
+      return { matchedCount: 0, unmatchedNames: extracted.itens.map((i) => i.descricao) };
+    }
+
+    const { baixaMap, matchedCount, unmatchedItems } = matchEmpenhoItemsToAta(
+      extracted.itens,
+      ataTarget.itens
+    );
+    setEmpenhoBaixaMap(baixaMap);
+
+    const matchedSum = ataTarget.itens.reduce((acc, it) => {
+      const qty = Number(baixaMap[it.id] || 0);
+      return acc + qty * Number(it.valorUnitario || 0);
+    }, 0);
+
+    if (matchedSum > 0) {
+      setEmpenhoValor(matchedSum.toFixed(2));
+    } else if (extracted.valor > 0) {
+      setEmpenhoValor(extracted.valor.toFixed(2));
+    }
+
+    return {
+      matchedCount,
+      unmatchedNames: unmatchedItems.map(
+        (u) => `${u.descricao} (${u.quantidade} ${u.unidade})`
+      ),
+    };
+  };
+
+  const runEmpenhoPdfExtraction = async (file: File) => {
+    setIsExtractingDoc(true);
+    setExtractFeedback(null);
+    try {
+      const extracted = await extractEmpenhoFromDocument(
+        file,
+        state.atas,
+        selectedAtaId
+      );
+      setLastExtractedEmpenho(extracted);
+
+      if (extracted.empresa) setSelectedEmpresa(extracted.empresa);
+      if (extracted.tipo) setEmpenhoTipo(extracted.tipo);
+      if (extracted.numero) setEmpenhoNumero(extracted.numero);
+      if (extracted.orgao) setOrgaoValue(extracted.orgao);
+      if (extracted.dataVenda) setEmpenhoDataVenda(extracted.dataVenda);
+      if (extracted.prazo) setEmpenhoPrazo(extracted.prazo);
+
+      let targetAta = selectedAtaId
+        ? state.atas.find((a) => String(a.id) === String(selectedAtaId)) || null
+        : null;
+
+      if (!targetAta) {
+        targetAta = findBestMatchingAta(extracted, state.atas);
+        if (targetAta) {
+          setSelectedAtaId(String(targetAta.id));
+          if (!extracted.orgao) setOrgaoValue(targetAta.orgao);
+          if (!extracted.empresa && targetAta.empresa) {
+            setSelectedEmpresa(targetAta.empresa);
+          }
+        }
+      }
+
+      const { matchedCount, unmatchedNames } = applyEmpenhoMatchToAta(
+        extracted,
+        targetAta
+      );
+
+      if (!targetAta) {
+        setExtractFeedback({
+          type: 'warning',
+          text: `Empenho "${extracted.numero || file.name}" lido (${extracted.itens.length} item(ns)), mas nenhuma Ata correspondente foi vinculada. Selecione uma Ata acima para dar baixa automática nos itens.`,
+          unmatched: unmatchedNames,
+        });
+      } else if (matchedCount === 0 && extracted.itens.length > 0) {
+        setExtractFeedback({
+          type: 'warning',
+          text: `Empenho lido e vinculado à Ata ${targetAta.numero}, porém os itens do PDF não corresponderam automaticamente aos itens cadastrados nesta Ata.`,
+          unmatched: unmatchedNames,
+        });
+      } else if (unmatchedNames.length > 0) {
+        setExtractFeedback({
+          type: 'warning',
+          text: `Baixa automática aplicada em ${matchedCount} item(ns) da Ata ${targetAta.numero}. ${unmatchedNames.length} item(ns) do PDF ficaram sem vínculo:`,
+          unmatched: unmatchedNames,
+        });
+      } else {
+        setExtractFeedback({
+          type: 'success',
+          text: `PDF "${file.name}" processado: ${matchedCount} item(ns) identificado(s) e marcado(s) para baixa automática na Ata ${targetAta.numero}!`,
+        });
+      }
+    } catch (error) {
+      setExtractFeedback({
+        type: 'error',
+        text:
+          error instanceof Error
+            ? error.message
+            : 'Não foi possível ler o PDF do Empenho.',
+      });
+    } finally {
+      setIsExtractingDoc(false);
+    }
+  };
+
+  const attachIncomingFiles = async (
+    files: FileList | File[] | null,
+    forceExtract = false
+  ) => {
     if (!files) return;
     const fileArr = Array.from(files);
     if (!fileArr.length) return;
+
+    if (modalType === 'ata') {
+      await runAtaPdfExtraction(fileArr[0]);
+      return;
+    }
 
     if (modalType === 'anexo') {
       const firstFile = fileArr[0];
@@ -182,10 +410,31 @@ export function EntityFormModal({
 
     const added = await readFilesAsAttachments(fileArr);
     setAttachments((prev) => [...prev, ...added]);
+
+    if (
+      modalType === 'empenho' &&
+      fileArr[0] &&
+      (forceExtract || (!existingEmpenho && !empenhoNumero.trim()))
+    ) {
+      const first = fileArr[0];
+      const ext = first.name.split('.').pop()?.toLowerCase() || '';
+      if (
+        ['pdf', 'png', 'jpg', 'jpeg', 'webp', 'xlsx', 'xls', 'docx', 'csv', 'txt'].includes(
+          ext
+        )
+      ) {
+        await runEmpenhoPdfExtraction(first);
+      }
+    }
   };
 
   const handleFileAttach = async (e: ChangeEvent<HTMLInputElement>) => {
-    await attachIncomingFiles(e.target.files);
+    await attachIncomingFiles(e.target.files, false);
+    e.target.value = '';
+  };
+
+  const handleSmartEmpenhoAttach = async (e: ChangeEvent<HTMLInputElement>) => {
+    await attachIncomingFiles(e.target.files, true);
     e.target.value = '';
   };
 
@@ -857,6 +1106,66 @@ export function EntityFormModal({
 
           {modalType === 'ata' && (
             <>
+              {/* Importação automática via PDF do Contrato / Ata */}
+              <div
+                className={`p-3.5 rounded-lg border border-dashed space-y-2 transition-colors ${
+                  isDraggingFiles
+                    ? 'bg-orange-500/10 border-orange-500'
+                    : 'bg-zinc-900/70 border-orange-500/35'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="w-7 h-7 rounded-md bg-orange-500/15 border border-orange-500/30 flex items-center justify-center shrink-0">
+                      {isExtractingDoc ? (
+                        <Loader2 className="w-3.5 h-3.5 text-orange-400 animate-spin" />
+                      ) : (
+                        <Sparkles className="w-3.5 h-3.5 text-orange-400" />
+                      )}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-zinc-100">
+                        Preencher automático pelo PDF do Contrato / Ata (IA)
+                      </p>
+                      <p className="text-[11px] text-zinc-400">
+                        {isExtractingDoc
+                          ? 'Lendo documento e extraindo planilha de itens...'
+                          : 'Anexe ou arraste o PDF (ou Excel/DOCX) para importar órgão, vigência e todos os itens.'}
+                      </p>
+                    </div>
+                  </div>
+                  <label
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-orange-500 hover:bg-orange-400 text-zinc-950 text-xs font-bold shrink-0 transition-colors ${
+                      isExtractingDoc ? 'opacity-60 pointer-events-none' : 'cursor-pointer'
+                    }`}
+                  >
+                    <FileSearch className="w-3.5 h-3.5" />
+                    {isExtractingDoc ? 'Lendo PDF...' : 'Importar PDF'}
+                    <input
+                      type="file"
+                      accept=".pdf,.xlsx,.xls,.docx,.csv,.txt,.png,.jpg,.jpeg,.webp"
+                      className="hidden"
+                      disabled={isExtractingDoc}
+                      onChange={handleFileAttach}
+                    />
+                  </label>
+                </div>
+
+                {extractFeedback && (
+                  <div
+                    className={`px-3 py-2 rounded-md border text-[11px] leading-relaxed ${
+                      extractFeedback.type === 'success'
+                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                        : extractFeedback.type === 'warning'
+                          ? 'bg-amber-500/10 border-amber-500/30 text-amber-300'
+                          : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+                    }`}
+                  >
+                    {extractFeedback.text}
+                  </div>
+                )}
+              </div>
+
               {renderEmpresaSelect()}
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -864,7 +1173,8 @@ export function EntityFormModal({
                   <input
                     name="numero"
                     required
-                    defaultValue={existingAta?.numero || ''}
+                    value={ataNumero}
+                    onChange={(e) => setAtaNumero(e.target.value)}
                     className={`${inputCls} font-mono-num`}
                     placeholder="ARP 012/2026"
                   />
@@ -873,7 +1183,10 @@ export function EntityFormModal({
                   <label className={labelCls}>Permite Adesão (Carona)?</label>
                   <select
                     name="adesao"
-                    defaultValue={existingAta?.adesao || 'COM'}
+                    value={ataAdesao}
+                    onChange={(e) =>
+                      setAtaAdesao(e.target.value === 'SEM' ? 'SEM' : 'COM')
+                    }
                     className={inputCls}
                   >
                     <option value="COM">COM Adesão (Carona)</option>
@@ -887,12 +1200,14 @@ export function EntityFormModal({
                   <input
                     name="orgao"
                     required
-                    defaultValue={existingAta?.orgao || ''}
+                    value={ataOrgao}
                     className={inputCls}
                     placeholder="Ex: Prefeitura de Londrina/PR"
                     onChange={(e) => {
+                      const val = e.target.value;
+                      setAtaOrgao(val);
                       if (!ataUfManual) {
-                        const detected = inferUFFromText(e.target.value);
+                        const detected = inferUFFromText(val);
                         if (detected) setAtaUf(detected);
                       }
                     }}
@@ -924,7 +1239,8 @@ export function EntityFormModal({
                 <input
                   name="objeto"
                   required
-                  defaultValue={existingAta?.objeto || ''}
+                  value={ataObjeto}
+                  onChange={(e) => setAtaObjeto(e.target.value)}
                   className={inputCls}
                 />
               </div>
@@ -1126,7 +1442,8 @@ export function EntityFormModal({
                   <input
                     name="vigenca"
                     type="date"
-                    defaultValue={existingAta?.vigenca || ''}
+                    value={ataVigenca}
+                    onChange={(e) => setAtaVigenca(e.target.value)}
                     className={`${inputCls} font-mono-num`}
                   />
                 </div>
@@ -1142,6 +1459,73 @@ export function EntityFormModal({
 
           {modalType === 'empenho' && (
             <>
+              {/* Leitura automática do PDF do Empenho e Baixa na Ata */}
+              <div
+                className={`p-3.5 rounded-lg border border-dashed space-y-2 transition-colors ${
+                  isDraggingFiles
+                    ? 'bg-emerald-500/10 border-emerald-500'
+                    : 'bg-zinc-900/70 border-emerald-500/35'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="w-7 h-7 rounded-md bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0">
+                      {isExtractingDoc ? (
+                        <Loader2 className="w-3.5 h-3.5 text-emerald-400 animate-spin" />
+                      ) : (
+                        <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
+                      )}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-zinc-100">
+                        Ler PDF do Empenho e Dar Baixa Automática (IA)
+                      </p>
+                      <p className="text-[11px] text-zinc-400">
+                        {isExtractingDoc
+                          ? 'Identificando itens, quantidades e cruzando com a Ata...'
+                          : 'Anexe ou arraste o PDF da Nota de Empenho / OF para preencher e marcar os itens na Ata.'}
+                      </p>
+                    </div>
+                  </div>
+                  <label
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-xs font-bold shrink-0 transition-colors ${
+                      isExtractingDoc ? 'opacity-60 pointer-events-none' : 'cursor-pointer'
+                    }`}
+                  >
+                    <FileSearch className="w-3.5 h-3.5" />
+                    {isExtractingDoc ? 'Lendo Empenho...' : 'Ler PDF do Empenho'}
+                    <input
+                      type="file"
+                      accept=".pdf,.xlsx,.xls,.docx,.csv,.txt,.png,.jpg,.jpeg,.webp"
+                      className="hidden"
+                      disabled={isExtractingDoc}
+                      onChange={handleSmartEmpenhoAttach}
+                    />
+                  </label>
+                </div>
+
+                {extractFeedback && (
+                  <div
+                    className={`px-3 py-2 rounded-md border text-[11px] leading-relaxed space-y-1 ${
+                      extractFeedback.type === 'success'
+                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                        : extractFeedback.type === 'warning'
+                          ? 'bg-amber-500/10 border-amber-500/30 text-amber-300'
+                          : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+                    }`}
+                  >
+                    <p>{extractFeedback.text}</p>
+                    {extractFeedback.unmatched && extractFeedback.unmatched.length > 0 && (
+                      <ul className="list-disc pl-4 space-y-0.5 text-[10px] opacity-90">
+                        {extractFeedback.unmatched.slice(0, 6).map((itemLabel, idx) => (
+                          <li key={idx}>{itemLabel}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
+              </div>
+
               {renderEmpresaSelect()}
               <div>
                 <label className={labelCls}>
@@ -1153,10 +1537,9 @@ export function EntityFormModal({
                   onChange={(e) => {
                     const nextAtaId = e.target.value;
                     setSelectedAtaId(nextAtaId);
-                    setEmpenhoBaixaMap({});
-                    const ata = state.atas.find(
-                      (a) => String(a.id) === nextAtaId
-                    );
+                    const ata =
+                      state.atas.find((a) => String(a.id) === nextAtaId) ||
+                      null;
                     if (ata) {
                       if (!orgaoValue.trim() || !existingEmpenho) {
                         setOrgaoValue(ata.orgao);
@@ -1164,6 +1547,26 @@ export function EntityFormModal({
                       if (ata.empresa) {
                         setSelectedEmpresa(ata.empresa);
                       }
+                      if (lastExtractedEmpenho) {
+                        const { matchedCount, unmatchedNames } =
+                          applyEmpenhoMatchToAta(lastExtractedEmpenho, ata);
+                        setExtractFeedback({
+                          type:
+                            matchedCount > 0 && unmatchedNames.length === 0
+                              ? 'success'
+                              : 'warning',
+                          text:
+                            matchedCount > 0
+                              ? `Cruzamento atualizado com a Ata ${ata.numero}: ${matchedCount} item(ns) marcado(s) para baixa.`
+                              : `Nenhum item do empenho lido correspondeu aos itens da Ata ${ata.numero}.`,
+                          unmatched:
+                            unmatchedNames.length > 0 ? unmatchedNames : undefined,
+                        });
+                      } else {
+                        setEmpenhoBaixaMap({});
+                      }
+                    } else {
+                      setEmpenhoBaixaMap({});
                     }
                   }}
                   className={inputCls}
@@ -1342,7 +1745,12 @@ export function EntityFormModal({
                   <label className={labelCls}>Tipo</label>
                   <select
                     name="tipo"
-                    defaultValue={existingEmpenho?.tipo || 'Empenho'}
+                    value={empenhoTipo}
+                    onChange={(e) =>
+                      setEmpenhoTipo(
+                        e.target.value === 'Dispensa' ? 'Dispensa' : 'Empenho'
+                      )
+                    }
                     className={inputCls}
                   >
                     <option value="Empenho">Empenho</option>
@@ -1354,7 +1762,8 @@ export function EntityFormModal({
                   <input
                     name="numero"
                     required
-                    defaultValue={existingEmpenho?.numero || ''}
+                    value={empenhoNumero}
+                    onChange={(e) => setEmpenhoNumero(e.target.value)}
                     className={`${inputCls} font-mono-num`}
                     placeholder="NE 2026/105"
                   />
@@ -1390,7 +1799,8 @@ export function EntityFormModal({
                   <input
                     name="dataVenda"
                     type="date"
-                    defaultValue={existingEmpenho?.dataVenda || fmtDate(0)}
+                    value={empenhoDataVenda}
+                    onChange={(e) => setEmpenhoDataVenda(e.target.value)}
                     className={`${inputCls} font-mono-num`}
                   />
                 </div>
@@ -1399,7 +1809,8 @@ export function EntityFormModal({
                   <input
                     name="prazo"
                     type="date"
-                    defaultValue={existingEmpenho?.prazo || ''}
+                    value={empenhoPrazo}
+                    onChange={(e) => setEmpenhoPrazo(e.target.value)}
                     className={`${inputCls} font-mono-num`}
                   />
                 </div>

@@ -3,6 +3,7 @@ import { createServer as createViteServer } from "vite";
 import path from "path";
 import dotenv from "dotenv";
 import { runEditalAiQuery } from "./server/editalAi";
+import { runDocExtractQuery } from "./server/docExtract";
 import { runTrelloSyncAction } from "./server/trelloSync";
 
 dotenv.config();
@@ -11,11 +12,17 @@ async function startServer() {
   const app = express();
   const PORT = 3000;
 
-  app.use(express.json({ limit: "4mb" }));
+  app.use(express.json({ limit: "15mb" }));
 
   // ==================== GEMINI EDITAL PROXY ====================
   app.post("/api/edital-ai", async (req, res) => {
     const result = await runEditalAiQuery(req.body ?? {});
+    return res.status(result.status).json(result.body);
+  });
+
+  // ==================== GEMINI DOCUMENT EXTRACTOR ====================
+  app.post("/api/doc-extract", async (req, res) => {
+    const result = await runDocExtractQuery(req.body ?? {});
     return res.status(result.status).json(result.body);
   });
 
