@@ -342,6 +342,10 @@
           "type": "string",
           "maxLength": 32
         },
+        "itens": {
+          "type": "array",
+          "description": "Bounded list of up to 100 registered ARP items (id, descricao, unidade, quantidade, valorUnitario)."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -411,6 +415,10 @@
         "attachments": {
           "type": "array",
           "description": "Bounded list of up to 10 attachments."
+        },
+        "itensBaixa": {
+          "type": "array",
+          "description": "Bounded list of up to 100 ARP items drawn down by this commitment (ataItemId, descricao, unidade, quantidade, valorUnitario)."
         },
         "createdAt": {
           "type": "string",

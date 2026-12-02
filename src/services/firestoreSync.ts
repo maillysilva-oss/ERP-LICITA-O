@@ -19,9 +19,11 @@ import {
   AnexoItem,
   AppState,
   AtaARP,
+  AtaItem,
   Attachment,
   ContratoItem,
   DEFAULT_KANBAN_COLS,
+  EmpenhoBaixaItem,
   EmpenhoItem,
   EmpresaId,
   FolderFile,
@@ -145,6 +147,34 @@ export function sanitizeAgendaPayload(item: AgendaItem, uid: string) {
   };
 }
 
+function sanitizeAtaItens(itens?: AtaItem[]): AtaItem[] {
+  return (itens || [])
+    .filter((i) => String(i?.descricao || '').trim().length > 0)
+    .slice(0, 100)
+    .map((item, idx) => ({
+      id: cleanInt(item.id, Date.now() + idx + 1),
+      descricao: cleanStr(item.descricao, 500, 'Item'),
+      unidade: cleanStr(item.unidade, 40, 'UNIDADE'),
+      quantidade: cleanNonNegNumber(item.quantidade),
+      valorUnitario: cleanNonNegNumber(item.valorUnitario),
+    }));
+}
+
+function sanitizeEmpenhoBaixaItens(
+  itens?: EmpenhoBaixaItem[]
+): EmpenhoBaixaItem[] {
+  return (itens || [])
+    .filter((i) => String(i?.descricao || '').trim().length > 0 && Number(i?.quantidade || 0) > 0)
+    .slice(0, 100)
+    .map((item, idx) => ({
+      ataItemId: cleanInt(item.ataItemId, Date.now() + idx + 1),
+      descricao: cleanStr(item.descricao, 500, 'Item'),
+      unidade: cleanStr(item.unidade, 40, 'UNIDADE'),
+      quantidade: cleanNonNegNumber(item.quantidade),
+      valorUnitario: cleanNonNegNumber(item.valorUnitario),
+    }));
+}
+
 export function sanitizeAtaPayload(item: AtaARP, uid: string) {
   return {
     id: cleanInt(item.id, Date.now()),
@@ -158,6 +188,7 @@ export function sanitizeAtaPayload(item: AtaARP, uid: string) {
     valorTotal: cleanNonNegNumber(item.valorTotal),
     saldoCarona: cleanNonNegNumber(item.saldoCarona),
     vigenca: cleanStr(item.vigenca, 32, ''),
+    itens: sanitizeAtaItens(item.itens),
   };
 }
 
@@ -182,6 +213,7 @@ export function sanitizeEmpenhoPayload(item: EmpenhoItem, uid: string) {
     empresa: cleanEmpresa(item.empresa),
     status: allowedStatuses.includes(item.status) ? item.status : 'Recebido',
     attachments: sanitizeAttachments(item.attachments),
+    itensBaixa: sanitizeEmpenhoBaixaItens(item.itensBaixa),
   };
 }
 
@@ -529,6 +561,15 @@ export function subscribeUserWorkspace(
       valorTotal: Number(d.valorTotal || 0),
       saldoCarona: Number(d.saldoCarona || 0),
       vigenca: String(d.vigenca || ''),
+      itens: Array.isArray(d.itens)
+        ? (d.itens as Array<Record<string, unknown>>).map((row, idx) => ({
+            id: Number(row.id || idx + 1),
+            descricao: String(row.descricao || ''),
+            unidade: String(row.unidade || 'UNIDADE'),
+            quantidade: Number(row.quantidade || 0),
+            valorUnitario: Number(row.valorUnitario || 0),
+          }))
+        : [],
     }),
     (items) => ({ atas: items.sort((a, b) => a.id - b.id) })
   );
@@ -548,6 +589,15 @@ export function subscribeUserWorkspace(
       status: String(d.status || 'Recebido'),
       attachments: Array.isArray(d.attachments)
         ? (d.attachments as Attachment[])
+        : [],
+      itensBaixa: Array.isArray(d.itensBaixa)
+        ? (d.itensBaixa as Array<Record<string, unknown>>).map((row, idx) => ({
+            ataItemId: Number(row.ataItemId || idx + 1),
+            descricao: String(row.descricao || ''),
+            unidade: String(row.unidade || 'UNIDADE'),
+            quantidade: Number(row.quantidade || 0),
+            valorUnitario: Number(row.valorUnitario || 0),
+          }))
         : [],
     }),
     (items) => ({ empenhos: items.sort((a, b) => a.id - b.id) })

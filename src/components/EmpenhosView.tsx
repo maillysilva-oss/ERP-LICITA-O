@@ -155,6 +155,31 @@ export function EmpenhosView({
                     Prazo entrega: <span className="text-zinc-200">{e.prazo || 'N/D'}</span>
                   </p>
 
+                  {e.itensBaixa && e.itensBaixa.length > 0 && (
+                    <div className="mt-3 pt-2.5 border-t border-zinc-800/70 space-y-1">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                        Baixa na Ata ({e.itensBaixa.length}{' '}
+                        {e.itensBaixa.length === 1 ? 'item' : 'itens'})
+                      </p>
+                      {e.itensBaixa.map((b, idx) => (
+                        <div
+                          key={`${b.ataItemId}-${idx}`}
+                          className="flex items-center justify-between gap-2 text-[11px]"
+                        >
+                          <span className="text-zinc-300 truncate">
+                            <strong className="font-mono-num text-orange-300">
+                              {b.quantidade} {b.unidade}
+                            </strong>{' '}
+                            · {b.descricao}
+                          </span>
+                          <span className="font-mono-num text-zinc-400 shrink-0">
+                            {formatBRL(b.quantidade * b.valorUnitario)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
                   {/* 5-step subtle progress bar */}
                   <div className="mt-4 flex items-center gap-1" title={`Etapa ${stepIndex + 1} de ${EMPENHO_STEPS.length}: ${e.status}`}>
                     {EMPENHO_STEPS.map((step, idx) => (

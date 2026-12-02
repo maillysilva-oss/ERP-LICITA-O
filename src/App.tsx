@@ -147,6 +147,9 @@ export default function App() {
   const [modalDefaultEmpresa, setModalDefaultEmpresa] = useState<
     EmpresaId | undefined
   >(undefined);
+  const [modalDefaultAtaId, setModalDefaultAtaId] = useState<
+    number | string | undefined
+  >(undefined);
   const [detailCardId, setDetailCardId] = useState<number | null>(
     initialRoute.detailCardId
   );
@@ -652,6 +655,7 @@ export default function App() {
     setModalType('');
     setEditId(null);
     setModalDefaultEmpresa(undefined);
+    setModalDefaultAtaId(undefined);
     setDetailCardId(null);
     setMobileMenuOpen(false);
     syncUrl({ tab });
@@ -661,12 +665,14 @@ export default function App() {
     tab: TabId,
     type: ModalType,
     targetEditId: number | null = null,
-    defaultEmpresa?: EmpresaId
+    defaultEmpresa?: EmpresaId,
+    defaultAtaId?: number | string
   ) => {
     setActiveTab(tab);
     setDetailCardId(null);
     setEditId(targetEditId);
     setModalDefaultEmpresa(defaultEmpresa);
+    setModalDefaultAtaId(defaultAtaId);
     setModalType(type);
     syncUrl({ tab, modalType: type, editId: targetEditId });
   };
@@ -676,6 +682,7 @@ export default function App() {
     setModalType('');
     setEditId(null);
     setModalDefaultEmpresa(undefined);
+    setModalDefaultAtaId(undefined);
     setDetailCardId(cardId);
     syncUrl({ tab: 'kanban', detailCardId: cardId });
   };
@@ -684,6 +691,7 @@ export default function App() {
     setModalType('');
     setEditId(null);
     setModalDefaultEmpresa(undefined);
+    setModalDefaultAtaId(undefined);
     setDetailCardId(null);
     syncUrl({ tab: activeTab });
   };
@@ -1498,12 +1506,13 @@ export default function App() {
     data: Record<string, string>,
     attachments: Attachment[],
     currentEditId: number | null,
-    kanbanExtras?: KanbanFormExtras
+    extras?: KanbanFormExtras
   ) => {
     const uid = activeFirestoreUid;
     setModalType('');
     setEditId(null);
     setModalDefaultEmpresa(undefined);
+    setModalDefaultAtaId(undefined);
     syncUrl({ tab: activeTab });
 
     if (type === 'kanban-col') {
@@ -1568,13 +1577,9 @@ export default function App() {
           priority: data.priority,
           due: data.due || '',
           empresa,
-          labels: kanbanExtras ? kanbanExtras.labels : existingCard.labels,
-          checklist: kanbanExtras
-            ? kanbanExtras.checklist
-            : existingCard.checklist,
-          comments: kanbanExtras
-            ? kanbanExtras.comments
-            : existingCard.comments,
+          labels: extras ? extras.labels : existingCard.labels,
+          checklist: extras ? extras.checklist : existingCard.checklist,
+          comments: extras ? extras.comments : existingCard.comments,
           attachments,
         };
         setState((prev) => ({
@@ -1607,8 +1612,8 @@ export default function App() {
       }
 
       const nextLabels =
-        kanbanExtras && kanbanExtras.labels.length > 0
-          ? kanbanExtras.labels
+        extras && extras.labels.length > 0
+          ? extras.labels
           : data.priority === 'Urgente'
           ? ['urgente']
           : [];
@@ -1620,8 +1625,8 @@ export default function App() {
         col: data.col || 'backlog',
         priority: data.priority || 'Média',
         labels: nextLabels,
-        checklist: kanbanExtras ? kanbanExtras.checklist : [],
-        comments: kanbanExtras ? kanbanExtras.comments : [],
+        checklist: extras ? extras.checklist : [],
+        comments: extras ? extras.comments : [],
         due: data.due || '',
         empresa,
         attachments,
@@ -1669,6 +1674,47 @@ export default function App() {
       const adesao = (data.adesao === 'SEM' ? 'SEM' : 'COM') as 'COM' | 'SEM';
       const uf = (data.uf || inferUFFromText(data.orgao) || '').toUpperCase();
       const empresa = cleanFormEmpresa(data.empresa);
+      const itens = extras?.ataItens || [];
+
+      if (currentEditId) {
+        const existingAta = state.atas.find((a) => a.id === currentEditId);
+        if (!existingAta) return;
+        const updatedAta = {
+          ...existingAta,
+          numero: data.numero,
+          orgao: data.orgao,
+          uf,
+          empresa,
+          objeto: data.objeto || '',
+          adesao,
+          valorTotal,
+          saldoCarona: adesao === 'COM' ? valorTotal * 2 : 0,
+          vigenca: data.vigenca || '',
+          itens,
+        };
+        setState((prev) => ({
+          ...prev,
+          atas: prev.atas.map((a) => (a.id === currentEditId ? updatedAta : a)),
+        }));
+        showToast('Ata e itens atualizados com sucesso.');
+        if (uid) {
+          const payload = sanitizeAtaPayload(updatedAta, uid);
+          void updateSubDoc(uid, 'atas', String(currentEditId), {
+            numero: payload.numero,
+            orgao: payload.orgao,
+            uf: payload.uf,
+            empresa: payload.empresa,
+            objeto: payload.objeto,
+            adesao: payload.adesao,
+            valorTotal: payload.valorTotal,
+            saldoCarona: payload.saldoCarona,
+            vigenca: payload.vigenca,
+            itens: payload.itens,
+          }).catch(reportAsyncError);
+        }
+        return;
+      }
+
       const newAta = {
         id: Date.now(),
         numero: data.numero,
@@ -1680,6 +1726,7 @@ export default function App() {
         valorTotal,
         saldoCarona: adesao === 'COM' ? valorTotal * 2 : 0,
         vigenca: data.vigenca || '',
+        itens,
       };
       triggerReward(40, 20, 'Ata cadastrada com sucesso', false, (prev) => ({
         ...prev,
@@ -1697,6 +1744,8 @@ export default function App() {
     if (type === 'empenho') {
       const valor = Number(data.valor || 0);
       const empresa = cleanFormEmpresa(data.empresa);
+      const itensBaixa = extras?.empenhoItensBaixa || [];
+
       if (currentEditId) {
         const existingEmpenho = state.empenhos.find(
           (e) => e.id === currentEditId
@@ -1715,6 +1764,7 @@ export default function App() {
           dataVenda: data.dataVenda || existingEmpenho.dataVenda || fmtDate(0),
           empresa,
           attachments,
+          itensBaixa,
         };
         setState((prev) => ({
           ...prev,
@@ -1735,6 +1785,7 @@ export default function App() {
             dataVenda: payload.dataVenda,
             empresa: payload.empresa,
             attachments: payload.attachments,
+            itensBaixa: payload.itensBaixa,
           }).catch(reportAsyncError);
         }
         return;
@@ -1754,6 +1805,7 @@ export default function App() {
         empresa,
         status: 'Recebido',
         attachments,
+        itensBaixa,
       };
       triggerReward(40, 20, 'Processo salvo na esteira', false, (prev) => ({
         ...prev,
@@ -2171,8 +2223,11 @@ export default function App() {
           {activeTab === 'atas' && (
             <AtasView
               state={state}
-              onOpenModal={(type, emp) =>
-                openExecutorModal('atas', type, null, emp)
+              onOpenModal={(type, id, emp) =>
+                openExecutorModal('atas', type, id ?? null, emp)
+              }
+              onBaixaEmpenho={(ata) =>
+                openExecutorModal('empenhos', 'empenho', null, ata.empresa, ata.id)
               }
               onDeleteAta={(id) => handleDeleteItem('atas', id)}
             />
@@ -2246,6 +2301,7 @@ export default function App() {
           modalType={modalType}
           editId={editId}
           defaultEmpresa={modalDefaultEmpresa}
+          defaultAtaId={modalDefaultAtaId}
           state={state}
           onClose={closeActiveOverlay}
           onSubmit={handleFormSubmit}

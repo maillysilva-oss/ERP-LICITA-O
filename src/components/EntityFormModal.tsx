@@ -3,26 +3,33 @@ import {
   CheckSquare,
   ListChecks,
   MessageSquare,
+  PackageCheck,
   Paperclip,
   Plus,
   Tag,
+  Trash2,
   Upload,
   X,
 } from 'lucide-react';
 import {
   AppState,
+  AtaItem,
   Attachment,
   BRAZIL_STATES,
   CardComment,
   ChecklistItem,
   EMPRESAS,
+  EmpenhoBaixaItem,
   EmpresaId,
   ModalType,
+  QUICK_CATALOG_ITEMS,
   TRELLO_LABELS,
 } from '../types';
 import {
   extractDroppedFiles,
   fmtDate,
+  formatBRL,
+  getAtaItemConsumedQty,
   inferUFFromText,
   readFilesAsAttachments,
 } from '../utils';
@@ -31,12 +38,15 @@ export interface KanbanFormExtras {
   labels: string[];
   checklist: ChecklistItem[];
   comments: CardComment[];
+  ataItens?: AtaItem[];
+  empenhoItensBaixa?: EmpenhoBaixaItem[];
 }
 
 interface EntityFormModalProps {
   modalType: ModalType;
   editId: number | null;
   defaultEmpresa?: EmpresaId;
+  defaultAtaId?: number | string;
   state: AppState;
   onClose: () => void;
   onSubmit: (
@@ -44,7 +54,7 @@ interface EntityFormModalProps {
     data: Record<string, string>,
     attachments: Attachment[],
     editId: number | null,
-    kanbanExtras?: KanbanFormExtras
+    extras?: KanbanFormExtras
   ) => void;
 }
 
@@ -52,6 +62,7 @@ export function EntityFormModal({
   modalType,
   editId,
   defaultEmpresa,
+  defaultAtaId,
   state,
   onClose,
   onSubmit,
@@ -60,9 +71,22 @@ export function EntityFormModal({
     modalType === 'kanban' && editId
       ? state.kanban.find((k) => k.id === editId)
       : null;
+  const existingAta =
+    modalType === 'ata' && editId
+      ? state.atas.find((a) => a.id === editId)
+      : null;
   const existingEmpenho =
     modalType === 'empenho' && editId
       ? state.empenhos.find((e) => e.id === editId)
+      : null;
+
+  const initialLinkedAta =
+    modalType === 'empenho'
+      ? state.atas.find(
+          (a) =>
+            String(a.id) ===
+            String(existingEmpenho?.ataId || defaultAtaId || '')
+        ) || null
       : null;
 
   const [attachments, setAttachments] = useState<Attachment[]>(() => {
@@ -86,15 +110,47 @@ export function EntityFormModal({
   const [selectedEmpresa, setSelectedEmpresa] = useState<EmpresaId>(
     () =>
       existingKanban?.empresa ||
+      existingAta?.empresa ||
       existingEmpenho?.empresa ||
+      initialLinkedAta?.empresa ||
       defaultEmpresa ||
       'print_band'
   );
   const [orgaoValue, setOrgaoValue] = useState<string>(
-    existingEmpenho?.orgao || ''
+    () => existingEmpenho?.orgao || initialLinkedAta?.orgao || ''
   );
-  const [ataUf, setAtaUf] = useState<string>('');
-  const [ataUfManual, setAtaUfManual] = useState<boolean>(false);
+  const [ataUf, setAtaUf] = useState<string>(() => existingAta?.uf || '');
+  const [ataUfManual, setAtaUfManual] = useState<boolean>(() =>
+    Boolean(existingAta?.uf)
+  );
+  const [ataItens, setAtaItens] = useState<AtaItem[]>(() =>
+    existingAta?.itens ? existingAta.itens.map((i) => ({ ...i })) : []
+  );
+  const [ataValorTotal, setAtaValorTotal] = useState<string>(() =>
+    existingAta ? String(existingAta.valorTotal ?? '') : ''
+  );
+  const [ataValorManual, setAtaValorManual] = useState<boolean>(() =>
+    Boolean(existingAta && (!existingAta.itens || existingAta.itens.length === 0))
+  );
+
+  const [selectedAtaId, setSelectedAtaId] = useState<string>(() =>
+    String(existingEmpenho?.ataId || defaultAtaId || '')
+  );
+  const [empenhoValor, setEmpenhoValor] = useState<string>(() =>
+    existingEmpenho ? String(existingEmpenho.valor ?? '') : ''
+  );
+  const [empenhoBaixaMap, setEmpenhoBaixaMap] = useState<
+    Record<number, number>
+  >(() => {
+    const map: Record<number, number> = {};
+    (existingEmpenho?.itensBaixa || []).forEach((b) => {
+      if (Number(b.quantidade) > 0) {
+        map[Number(b.ataItemId)] = Number(b.quantidade);
+      }
+    });
+    return map;
+  });
+
   const [anexoNome, setAnexoNome] = useState<string>('');
   const [anexoLink, setAnexoLink] = useState<string>('');
   const [isDraggingFiles, setIsDraggingFiles] = useState<boolean>(false);
@@ -216,6 +272,65 @@ export function EntityFormModal({
     setNewCommentText('');
   };
 
+  const syncAtaTotalFromItens = (nextItens: AtaItem[], force = false) => {
+    if (ataValorManual && !force) return;
+    if (nextItens.length === 0) return;
+    const sum = nextItens.reduce(
+      (acc, i) => acc + Number(i.quantidade || 0) * Number(i.valorUnitario || 0),
+      0
+    );
+    setAtaValorTotal(sum.toFixed(2));
+  };
+
+  const handleAddAtaItem = (presetIdx?: number) => {
+    const preset =
+      presetIdx !== undefined ? QUICK_CATALOG_ITEMS[presetIdx] : undefined;
+    const newItem: AtaItem = {
+      id: Date.now() + Math.floor(Math.random() * 1000),
+      descricao: preset ? preset.label : '',
+      unidade: preset ? preset.unidade : 'UNIDADE',
+      quantidade: 1,
+      valorUnitario: preset ? preset.valorUnitario : 0,
+    };
+    const nextItens = [...ataItens, newItem];
+    setAtaItens(nextItens);
+    syncAtaTotalFromItens(nextItens);
+  };
+
+  const handleUpdateAtaItem = (itemId: number, patch: Partial<AtaItem>) => {
+    const nextItens = ataItens.map((i) =>
+      i.id === itemId ? { ...i, ...patch } : i
+    );
+    setAtaItens(nextItens);
+    syncAtaTotalFromItens(nextItens);
+  };
+
+  const handleRemoveAtaItem = (itemId: number) => {
+    const nextItens = ataItens.filter((i) => i.id !== itemId);
+    setAtaItens(nextItens);
+    syncAtaTotalFromItens(nextItens);
+  };
+
+  const linkedAtaForEmpenho =
+    modalType === 'empenho' && selectedAtaId
+      ? state.atas.find((a) => String(a.id) === String(selectedAtaId)) || null
+      : null;
+
+  const updateEmpenhoBaixaAndValor = (
+    nextMap: Record<number, number>,
+    ataRef = linkedAtaForEmpenho
+  ) => {
+    setEmpenhoBaixaMap(nextMap);
+    if (!ataRef?.itens?.length) return;
+    const sum = ataRef.itens.reduce((acc, item) => {
+      const qty = Number(nextMap[item.id] || 0);
+      return acc + qty * Number(item.valorUnitario || 0);
+    }, 0);
+    if (sum > 0 || Object.keys(nextMap).length > 0) {
+      setEmpenhoValor(sum.toFixed(2));
+    }
+  };
+
   const handleFormSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
@@ -223,6 +338,31 @@ export function EntityFormModal({
     fd.forEach((value, key) => {
       data[key] = String(value);
     });
+
+    const cleanedAtaItens = ataItens
+      .filter((i) => i.descricao.trim().length > 0)
+      .map((i) => ({
+        ...i,
+        descricao: i.descricao.trim(),
+        unidade: (i.unidade || 'UNIDADE').trim().toUpperCase(),
+        quantidade: Math.max(0, Number(i.quantidade || 0)),
+        valorUnitario: Math.max(0, Number(i.valorUnitario || 0)),
+      }));
+
+    const cleanedBaixaItens: EmpenhoBaixaItem[] =
+      linkedAtaForEmpenho?.itens
+        ?.map((item) => {
+          const qty = Math.max(0, Number(empenhoBaixaMap[item.id] || 0));
+          return {
+            ataItemId: item.id,
+            descricao: item.descricao,
+            unidade: item.unidade,
+            quantidade: qty,
+            valorUnitario: item.valorUnitario,
+          };
+        })
+        .filter((b) => b.quantidade > 0) || [];
+
     onSubmit(
       modalType,
       data,
@@ -230,7 +370,16 @@ export function EntityFormModal({
       editId,
       modalType === 'kanban'
         ? { labels, checklist, comments }
-        : undefined
+        : modalType === 'ata'
+          ? { labels: [], checklist: [], comments: [], ataItens: cleanedAtaItens }
+          : modalType === 'empenho'
+            ? {
+                labels: [],
+                checklist: [],
+                comments: [],
+                empenhoItensBaixa: cleanedBaixaItens,
+              }
+            : undefined
     );
   };
 
@@ -241,7 +390,9 @@ export function EntityFormModal({
       ? 'Editar Cartão do Trello'
       : 'Novo Cartão no Quadro Trello',
     agenda: 'Novo Evento / Prazo na Agenda',
-    ata: 'Nova Ata de Registro de Preço',
+    ata: existingAta
+      ? 'Editar Ata de Registro de Preço'
+      : 'Nova Ata de Registro de Preço',
     empenho: existingEmpenho
       ? 'Editar Empenho / Dispensa'
       : 'Novo Empenho ou Dispensa',
@@ -343,7 +494,9 @@ export function EntityFormModal({
     >
       <div
         className={`bg-[#121215] border rounded-xl w-full p-6 shadow-2xl my-auto transition-colors ${
-          modalType === 'kanban' ? 'max-w-2xl' : 'max-w-lg'
+          modalType === 'kanban' || modalType === 'ata' || modalType === 'empenho'
+            ? 'max-w-2xl'
+            : 'max-w-lg'
         } ${
           isDraggingFiles ? 'border-orange-500 ring-2 ring-orange-500/30' : 'border-zinc-800'
         }`}
@@ -711,13 +864,18 @@ export function EntityFormModal({
                   <input
                     name="numero"
                     required
+                    defaultValue={existingAta?.numero || ''}
                     className={`${inputCls} font-mono-num`}
                     placeholder="ARP 012/2026"
                   />
                 </div>
                 <div>
                   <label className={labelCls}>Permite Adesão (Carona)?</label>
-                  <select name="adesao" className={inputCls}>
+                  <select
+                    name="adesao"
+                    defaultValue={existingAta?.adesao || 'COM'}
+                    className={inputCls}
+                  >
                     <option value="COM">COM Adesão (Carona)</option>
                     <option value="SEM">SEM Adesão</option>
                   </select>
@@ -729,6 +887,7 @@ export function EntityFormModal({
                   <input
                     name="orgao"
                     required
+                    defaultValue={existingAta?.orgao || ''}
                     className={inputCls}
                     placeholder="Ex: Prefeitura de Londrina/PR"
                     onChange={(e) => {
@@ -762,8 +921,190 @@ export function EntityFormModal({
               </div>
               <div>
                 <label className={labelCls}>Objeto</label>
-                <input name="objeto" required className={inputCls} />
+                <input
+                  name="objeto"
+                  required
+                  defaultValue={existingAta?.objeto || ''}
+                  className={inputCls}
+                />
               </div>
+
+              {/* Itens da Ata (ARP) */}
+              <div className="p-3.5 rounded-lg bg-zinc-900/60 border border-zinc-800 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-200">
+                    <PackageCheck className="w-3.5 h-3.5 text-orange-400" />
+                    Itens Registrados na Ata ({ataItens.length})
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      defaultValue=""
+                      onChange={(e) => {
+                        if (e.target.value !== '') {
+                          handleAddAtaItem(Number(e.target.value));
+                          e.target.value = '';
+                        }
+                      }}
+                      className="px-2.5 py-1 rounded-md bg-zinc-950 border border-zinc-800 text-[11px] text-zinc-200 focus:outline-none focus:border-orange-500"
+                    >
+                      <option value="">+ Catálogo PrintPress...</option>
+                      {QUICK_CATALOG_ITEMS.map((entry, idx) => (
+                        <option key={entry.label} value={idx}>
+                          {entry.label} ({formatBRL(entry.valorUnitario)})
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => handleAddAtaItem()}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-orange-500/15 hover:bg-orange-500/25 border border-orange-500/30 text-orange-300 text-xs font-semibold cursor-pointer"
+                    >
+                      <Plus className="w-3 h-3" />
+                      Adicionar Item
+                    </button>
+                  </div>
+                </div>
+
+                {ataItens.length === 0 ? (
+                  <p className="text-[11px] text-zinc-400">
+                    Adicione os itens desta ata para poder selecioná-los e dar baixa de quantidade automaticamente ao lançar um Empenho.
+                  </p>
+                ) : (
+                  <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                    {ataItens.map((item, idx) => {
+                      const sub =
+                        Number(item.quantidade || 0) *
+                        Number(item.valorUnitario || 0);
+                      return (
+                        <div
+                          key={item.id}
+                          className="p-2.5 rounded-lg bg-zinc-950/80 border border-zinc-800/80 space-y-2"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-mono-num font-bold text-orange-400">
+                              ITEM #{idx + 1}
+                            </span>
+                            <div className="flex items-center gap-2.5">
+                              <span className="text-xs font-mono-num font-semibold text-emerald-400">
+                                {formatBRL(sub)}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveAtaItem(item.id)}
+                                className="text-zinc-500 hover:text-rose-400 cursor-pointer"
+                                title="Remover item"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                          <input
+                            type="text"
+                            value={item.descricao}
+                            onChange={(e) =>
+                              handleUpdateAtaItem(item.id, {
+                                descricao: e.target.value,
+                              })
+                            }
+                            placeholder="Descrição do item / material..."
+                            className="w-full bg-zinc-900 border border-zinc-800 rounded-md px-2.5 py-1.5 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-orange-500"
+                          />
+                          <div className="grid grid-cols-3 gap-2">
+                            <div>
+                              <span className="text-[10px] text-zinc-400 block">
+                                Unid.
+                              </span>
+                              <input
+                                type="text"
+                                value={item.unidade}
+                                onChange={(e) =>
+                                  handleUpdateAtaItem(item.id, {
+                                    unidade: e.target.value.toUpperCase(),
+                                  })
+                                }
+                                placeholder="UNIDADE"
+                                className="w-full bg-zinc-900 border border-zinc-800 rounded-md px-2 py-1 text-xs text-zinc-100 focus:outline-none focus:border-orange-500 mt-0.5"
+                              />
+                            </div>
+                            <div>
+                              <span className="text-[10px] text-zinc-400 block">
+                                Qtd. Ata
+                              </span>
+                              <input
+                                type="number"
+                                min="0"
+                                step="any"
+                                value={item.quantidade}
+                                onChange={(e) =>
+                                  handleUpdateAtaItem(item.id, {
+                                    quantidade: Math.max(
+                                      0,
+                                      Number(e.target.value) || 0
+                                    ),
+                                  })
+                                }
+                                className="w-full bg-zinc-900 border border-zinc-800 rounded-md px-2 py-1 text-xs font-mono-num text-zinc-100 focus:outline-none focus:border-orange-500 mt-0.5"
+                              />
+                            </div>
+                            <div>
+                              <span className="text-[10px] text-zinc-400 block">
+                                Valor Unit. (R$)
+                              </span>
+                              <input
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                value={item.valorUnitario}
+                                onChange={(e) =>
+                                  handleUpdateAtaItem(item.id, {
+                                    valorUnitario: Math.max(
+                                      0,
+                                      Number(e.target.value) || 0
+                                    ),
+                                  })
+                                }
+                                className="w-full bg-zinc-900 border border-zinc-800 rounded-md px-2 py-1 text-xs font-mono-num text-zinc-100 focus:outline-none focus:border-orange-500 mt-0.5"
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {ataItens.length > 0 && (
+                  <div className="flex items-center justify-between pt-2 border-t border-zinc-800 text-xs">
+                    <span className="text-zinc-400">
+                      Soma dos itens:{' '}
+                      <strong className="font-mono-num text-zinc-100">
+                        {formatBRL(
+                          ataItens.reduce(
+                            (acc, i) =>
+                              acc +
+                              Number(i.quantidade || 0) *
+                                Number(i.valorUnitario || 0),
+                            0
+                          )
+                        )}
+                      </strong>
+                    </span>
+                    {ataValorManual && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAtaValorManual(false);
+                          syncAtaTotalFromItens(ataItens, true);
+                        }}
+                        className="text-[11px] font-semibold text-orange-400 hover:text-orange-300 cursor-pointer"
+                      >
+                        Aplicar soma no Valor Total
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className={labelCls}>Valor Total (R$)</label>
@@ -772,6 +1113,11 @@ export function EntityFormModal({
                     type="number"
                     step="0.01"
                     required
+                    value={ataValorTotal}
+                    onChange={(e) => {
+                      setAtaValorTotal(e.target.value);
+                      setAtaValorManual(true);
+                    }}
                     className={`${inputCls} font-mono-num`}
                   />
                 </div>
@@ -780,6 +1126,7 @@ export function EntityFormModal({
                   <input
                     name="vigenca"
                     type="date"
+                    defaultValue={existingAta?.vigenca || ''}
                     className={`${inputCls} font-mono-num`}
                   />
                 </div>
@@ -788,7 +1135,7 @@ export function EntityFormModal({
                 type="submit"
                 className="w-full py-2.5 rounded-lg bg-orange-500 hover:bg-orange-400 font-semibold text-sm text-zinc-950 transition-colors cursor-pointer"
               >
-                Cadastrar Ata
+                {existingAta ? 'Salvar Alterações da Ata' : 'Cadastrar Ata'}
               </button>
             </>
           )}
@@ -802,13 +1149,16 @@ export function EntityFormModal({
                 </label>
                 <select
                   name="ataId"
-                  defaultValue={String(existingEmpenho?.ataId || '')}
+                  value={selectedAtaId}
                   onChange={(e) => {
+                    const nextAtaId = e.target.value;
+                    setSelectedAtaId(nextAtaId);
+                    setEmpenhoBaixaMap({});
                     const ata = state.atas.find(
-                      (a) => String(a.id) === e.target.value
+                      (a) => String(a.id) === nextAtaId
                     );
                     if (ata) {
-                      if (!orgaoValue.trim()) {
+                      if (!orgaoValue.trim() || !existingEmpenho) {
                         setOrgaoValue(ata.orgao);
                       }
                       if (ata.empresa) {
@@ -832,6 +1182,160 @@ export function EntityFormModal({
                   </p>
                 )}
               </div>
+
+              {/* Baixa de Itens da Ata selecionada */}
+              {linkedAtaForEmpenho && (
+                <div className="p-3.5 rounded-lg bg-zinc-900/60 border border-zinc-800 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-200">
+                      <PackageCheck className="w-3.5 h-3.5 text-emerald-400" />
+                      Itens da Ata {linkedAtaForEmpenho.numero} para Baixa
+                    </span>
+                    <span className="text-[11px] font-mono-num text-zinc-400">
+                      {linkedAtaForEmpenho.itens?.length || 0} item(ns)
+                    </span>
+                  </div>
+
+                  {!linkedAtaForEmpenho.itens ||
+                  linkedAtaForEmpenho.itens.length === 0 ? (
+                    <p className="text-[11px] text-amber-300">
+                      Esta ata ainda não possui itens cadastrados. Edite a ata na aba &ldquo;Atas (ARP)&rdquo; para adicionar os itens, ou informe o valor total diretamente abaixo.
+                    </p>
+                  ) : (
+                    <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                      {linkedAtaForEmpenho.itens.map((ataItem) => {
+                        const consumedElsewhere = getAtaItemConsumedQty(
+                          linkedAtaForEmpenho.id,
+                          ataItem.id,
+                          state.empenhos,
+                          editId
+                        );
+                        const saldoDisponivel = Math.max(
+                          0,
+                          Number(ataItem.quantidade || 0) - consumedElsewhere
+                        );
+                        const qtySelected = Number(
+                          empenhoBaixaMap[ataItem.id] || 0
+                        );
+                        const isChecked = qtySelected > 0;
+                        const exceedsOwn = qtySelected > saldoDisponivel;
+                        const subtotal =
+                          qtySelected * Number(ataItem.valorUnitario || 0);
+
+                        return (
+                          <div
+                            key={ataItem.id}
+                            className={`p-2.5 rounded-lg border transition-colors space-y-2 ${
+                              isChecked
+                                ? 'bg-zinc-950 border-orange-500/40'
+                                : 'bg-zinc-950/60 border-zinc-800/80'
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <label className="flex items-start gap-2 cursor-pointer flex-1 min-w-0">
+                                <input
+                                  type="checkbox"
+                                  checked={isChecked}
+                                  onChange={(e) => {
+                                    const nextMap = { ...empenhoBaixaMap };
+                                    if (e.target.checked) {
+                                      nextMap[ataItem.id] =
+                                        saldoDisponivel > 0
+                                          ? Math.min(1, saldoDisponivel)
+                                          : 1;
+                                    } else {
+                                      delete nextMap[ataItem.id];
+                                    }
+                                    updateEmpenhoBaixaAndValor(nextMap);
+                                  }}
+                                  className="accent-orange-500 w-3.5 h-3.5 mt-0.5 rounded cursor-pointer shrink-0"
+                                />
+                                <div className="min-w-0">
+                                  <p className="text-xs font-semibold text-zinc-100 leading-snug">
+                                    {ataItem.descricao}
+                                  </p>
+                                  <p className="text-[11px] font-mono-num text-zinc-400 mt-0.5">
+                                    Unit: {formatBRL(ataItem.valorUnitario)} ·{' '}
+                                    Saldo:{' '}
+                                    <span
+                                      className={
+                                        saldoDisponivel > 0
+                                          ? 'text-emerald-400 font-semibold'
+                                          : 'text-amber-300 font-semibold'
+                                      }
+                                    >
+                                      {saldoDisponivel} / {ataItem.quantidade}{' '}
+                                      {ataItem.unidade}
+                                    </span>
+                                  </p>
+                                </div>
+                              </label>
+
+                              <span className="text-xs font-mono-num font-bold text-emerald-400 shrink-0">
+                                {formatBRL(subtotal)}
+                              </span>
+                            </div>
+
+                            <div className="flex flex-wrap items-center justify-between gap-2 pl-5">
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-[11px] text-zinc-400">
+                                  Qtd. baixa:
+                                </span>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  step="any"
+                                  value={qtySelected || ''}
+                                  placeholder="0"
+                                  onChange={(e) => {
+                                    const val = Math.max(
+                                      0,
+                                      Number(e.target.value) || 0
+                                    );
+                                    const nextMap = { ...empenhoBaixaMap };
+                                    if (val > 0) {
+                                      nextMap[ataItem.id] = val;
+                                    } else {
+                                      delete nextMap[ataItem.id];
+                                    }
+                                    updateEmpenhoBaixaAndValor(nextMap);
+                                  }}
+                                  className="w-24 bg-zinc-900 border border-zinc-800 rounded-md px-2 py-1 text-xs font-mono-num text-zinc-100 focus:outline-none focus:border-orange-500"
+                                />
+                                <span className="text-[11px] text-zinc-500">
+                                  {ataItem.unidade}
+                                </span>
+                                {saldoDisponivel > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      updateEmpenhoBaixaAndValor({
+                                        ...empenhoBaixaMap,
+                                        [ataItem.id]: saldoDisponivel,
+                                      });
+                                    }}
+                                    className="px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-[10px] font-semibold text-zinc-200 cursor-pointer"
+                                  >
+                                    Saldo total
+                                  </button>
+                                )}
+                              </div>
+
+                              {exceedsOwn && (
+                                <span className="text-[10px] font-semibold text-amber-300">
+                                  {linkedAtaForEmpenho.adesao === 'COM'
+                                    ? 'Acima do saldo próprio (Carona?)'
+                                    : 'Acima do saldo da ata'}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -876,7 +1380,8 @@ export function EntityFormModal({
                     type="number"
                     step="0.01"
                     required
-                    defaultValue={existingEmpenho?.valor ?? ''}
+                    value={empenhoValor}
+                    onChange={(e) => setEmpenhoValor(e.target.value)}
                     className={`${inputCls} font-mono-num`}
                   />
                 </div>

@@ -7,11 +7,28 @@ import {
   DEFAULT_KANBAN_COLS,
   DeadlineEntry,
   EMPRESAS,
+  EmpenhoItem,
   EmpresaOption,
   FolderFile,
   PROPONENTE_PRESETS,
   STORAGE_KEY,
 } from './types';
+
+export function getAtaItemConsumedQty(
+  ataId: number,
+  ataItemId: number,
+  empenhos: EmpenhoItem[],
+  excludeEmpenhoId?: number | null
+): number {
+  return empenhos.reduce((acc, emp) => {
+    if (String(emp.ataId) !== String(ataId)) return acc;
+    if (excludeEmpenhoId && emp.id === excludeEmpenhoId) return acc;
+    const match = (emp.itensBaixa || []).find(
+      (b) => Number(b.ataItemId) === Number(ataItemId)
+    );
+    return acc + Number(match?.quantidade || 0);
+  }, 0);
+}
 
 export function getEmpresaMeta(empresa?: string): EmpresaOption | null {
   return EMPRESAS.find((e) => e.id === empresa) || null;
@@ -755,6 +772,22 @@ export function buildDemoState(current: AppState): AppState {
         valorTotal: 480000,
         saldoCarona: 960000,
         vigenca: fmtDate(180),
+        itens: [
+          {
+            id: 3011,
+            descricao: 'Kit Reagente Hematológico Diluente 20L',
+            unidade: 'GL',
+            quantidade: 240,
+            valorUnitario: 1200,
+          },
+          {
+            id: 3012,
+            descricao: 'Kit Lisante Hematológico 1L',
+            unidade: 'FR',
+            quantidade: 160,
+            valorUnitario: 1200,
+          },
+        ],
       },
       {
         id: 302,
@@ -767,6 +800,15 @@ export function buildDemoState(current: AppState): AppState {
         valorTotal: 215000,
         saldoCarona: 0,
         vigenca: fmtDate(120),
+        itens: [
+          {
+            id: 3021,
+            descricao: 'Multifuncional Laser Monocromática A4/A3',
+            unidade: 'UNIDADE',
+            quantidade: 25,
+            valorUnitario: 8600,
+          },
+        ],
       },
       {
         id: 303,
@@ -779,6 +821,15 @@ export function buildDemoState(current: AppState): AppState {
         valorTotal: 340000,
         saldoCarona: 680000,
         vigenca: fmtDate(210),
+        itens: [
+          {
+            id: 3031,
+            descricao: 'Locação Multifuncional Laser A3/A4 com Suprimentos',
+            unidade: 'MÊS',
+            quantidade: 120,
+            valorUnitario: 2833.33,
+          },
+        ],
       },
       {
         id: 304,
@@ -791,6 +842,22 @@ export function buildDemoState(current: AppState): AppState {
         valorTotal: 165000,
         saldoCarona: 330000,
         vigenca: fmtDate(150),
+        itens: [
+          {
+            id: 3041,
+            descricao: 'Rolo de Etiqueta Térmica 3,3x2,1cm (Branco)',
+            unidade: 'ROLO',
+            quantidade: 5000,
+            valorUnitario: 18.8,
+          },
+          {
+            id: 3042,
+            descricao: 'Pulseira Hospitalar Branca Adulto',
+            unidade: 'UNIDADE',
+            quantidade: 78888,
+            valorUnitario: 0.9,
+          },
+        ],
       },
     ],
     empenhos: [
@@ -800,12 +867,21 @@ export function buildDemoState(current: AppState): AppState {
         tipo: 'Empenho',
         ataId: 301,
         orgao: 'Prefeitura de Maringá/PR',
-        valor: 24800,
+        valor: 24000,
         prazo: fmtDateMonthsAgo(4, 25),
         dataVenda: fmtDateMonthsAgo(4, 8),
         empresa: 'ag_comercio',
         status: 'Pago',
         attachments: [],
+        itensBaixa: [
+          {
+            ataItemId: 3011,
+            descricao: 'Kit Reagente Hematológico Diluente 20L',
+            unidade: 'GL',
+            quantidade: 20,
+            valorUnitario: 1200,
+          },
+        ],
       },
       {
         id: 404,
@@ -813,12 +889,21 @@ export function buildDemoState(current: AppState): AppState {
         tipo: 'Empenho',
         ataId: 302,
         orgao: 'Consórcio Intermunicipal de Saúde - SP',
-        valor: 36400,
+        valor: 34400,
         prazo: fmtDateMonthsAgo(3, 22),
         dataVenda: fmtDateMonthsAgo(3, 14),
         empresa: 'print_band',
         status: 'Pago',
         attachments: [],
+        itensBaixa: [
+          {
+            ataItemId: 3021,
+            descricao: 'Multifuncional Laser Monocromática A4/A3',
+            unidade: 'UNIDADE',
+            quantidade: 4,
+            valorUnitario: 8600,
+          },
+        ],
       },
       {
         id: 403,
@@ -845,6 +930,22 @@ export function buildDemoState(current: AppState): AppState {
         empresa: 'ag_comercio',
         status: 'Pago',
         attachments: [],
+        itensBaixa: [
+          {
+            ataItemId: 3041,
+            descricao: 'Rolo de Etiqueta Térmica 3,3x2,1cm (Branco)',
+            unidade: 'ROLO',
+            quantidade: 1250,
+            valorUnitario: 18.8,
+          },
+          {
+            ataItemId: 3042,
+            descricao: 'Pulseira Hospitalar Branca Adulto',
+            unidade: 'UNIDADE',
+            quantidade: 39111,
+            valorUnitario: 0.9,
+          },
+        ],
       },
       {
         id: 401,
@@ -852,13 +953,29 @@ export function buildDemoState(current: AppState): AppState {
         tipo: 'Empenho',
         ataId: 301,
         orgao: 'Prefeitura de Londrina/PR',
-        valor: 42500,
+        valor: 42000,
         prazo: fmtDate(5),
         dataVenda: fmtDateMonthsAgo(0, 6),
         empresa: 'ag_comercio',
         status: 'Em Separação',
         attachments: [
           { name: 'NE_2026_00412.pdf', size: '185 KB', dataUrl: null },
+        ],
+        itensBaixa: [
+          {
+            ataItemId: 3011,
+            descricao: 'Kit Reagente Hematológico Diluente 20L',
+            unidade: 'GL',
+            quantidade: 20,
+            valorUnitario: 1200,
+          },
+          {
+            ataItemId: 3012,
+            descricao: 'Kit Lisante Hematológico 1L',
+            unidade: 'FR',
+            quantidade: 15,
+            valorUnitario: 1200,
+          },
         ],
       },
       {

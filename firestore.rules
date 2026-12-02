@@ -21,7 +21,12 @@ service cloud.firestore {
     }
 
     function isSignedIn() {
-      return request.auth != null && request.auth.token.email_verified == true;
+      return request.auth != null && (
+        ('email_verified' in request.auth.token && request.auth.token.email_verified == true)
+        || ('firebase' in request.auth.token
+          && 'sign_in_provider' in request.auth.token.firebase
+          && request.auth.token.firebase.sign_in_provider == 'google.com')
+      );
     }
 
     function isOwner(userId) {
@@ -139,7 +144,7 @@ service cloud.firestore {
 
     function isValidAtaARP(data, userId) {
       return data.keys().hasAll(['id', 'ownerId', 'numero', 'orgao', 'objeto', 'adesao', 'valorTotal', 'saldoCarona', 'vigenca', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'ownerId', 'numero', 'orgao', 'uf', 'empresa', 'objeto', 'adesao', 'valorTotal', 'saldoCarona', 'vigenca', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'numero', 'orgao', 'uf', 'empresa', 'objeto', 'adesao', 'valorTotal', 'saldoCarona', 'vigenca', 'itens', 'createdAt', 'updatedAt'])
         && data.id is int && data.id > 0
         && data.ownerId is string && data.ownerId.size() <= 128 && data.ownerId == userId
         && data.numero is string && data.numero.size() >= 1 && data.numero.size() <= 100
@@ -151,13 +156,24 @@ service cloud.firestore {
         && (data.valorTotal is int || data.valorTotal is float) && data.valorTotal >= 0
         && (data.saldoCarona is int || data.saldoCarona is float) && data.saldoCarona >= 0
         && data.vigenca is string && data.vigenca.size() <= 32
+        && (!('itens' in data) || (
+          data.itens is list && data.itens.size() <= 100
+          && (data.itens.size() == 0 || (
+            data.itens[0] is map
+            && data.itens[0].id is int && data.itens[0].id > 0
+            && data.itens[0].descricao is string && data.itens[0].descricao.size() >= 1 && data.itens[0].descricao.size() <= 500
+            && data.itens[0].unidade is string && data.itens[0].unidade.size() <= 40
+            && (data.itens[0].quantidade is int || data.itens[0].quantidade is float) && data.itens[0].quantidade >= 0
+            && (data.itens[0].valorUnitario is int || data.itens[0].valorUnitario is float) && data.itens[0].valorUnitario >= 0
+          ))
+        ))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
     function isValidEmpenhoItem(data, userId) {
       return data.keys().hasAll(['id', 'ownerId', 'numero', 'tipo', 'ataId', 'orgao', 'valor', 'prazo', 'status', 'attachments', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'ownerId', 'numero', 'tipo', 'ataId', 'orgao', 'valor', 'prazo', 'dataVenda', 'empresa', 'status', 'attachments', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'numero', 'tipo', 'ataId', 'orgao', 'valor', 'prazo', 'dataVenda', 'empresa', 'status', 'attachments', 'itensBaixa', 'createdAt', 'updatedAt'])
         && data.id is int && data.id > 0
         && data.ownerId is string && data.ownerId.size() <= 128 && data.ownerId == userId
         && data.numero is string && data.numero.size() >= 1 && data.numero.size() <= 100
@@ -170,6 +186,17 @@ service cloud.firestore {
         && (!('empresa' in data) || (data.empresa is string && data.empresa in ['print_band', 'ag_comercio']))
         && data.status is string && data.status in ['Recebido', 'Em Separação', 'Faturado', 'Entregue', 'Pago']
         && isValidAttachmentList(data.attachments)
+        && (!('itensBaixa' in data) || (
+          data.itensBaixa is list && data.itensBaixa.size() <= 100
+          && (data.itensBaixa.size() == 0 || (
+            data.itensBaixa[0] is map
+            && data.itensBaixa[0].ataItemId is int && data.itensBaixa[0].ataItemId > 0
+            && data.itensBaixa[0].descricao is string && data.itensBaixa[0].descricao.size() >= 1 && data.itensBaixa[0].descricao.size() <= 500
+            && data.itensBaixa[0].unidade is string && data.itensBaixa[0].unidade.size() <= 40
+            && (data.itensBaixa[0].quantidade is int || data.itensBaixa[0].quantidade is float) && data.itensBaixa[0].quantidade >= 0
+            && (data.itensBaixa[0].valorUnitario is int || data.itensBaixa[0].valorUnitario is float) && data.itensBaixa[0].valorUnitario >= 0
+          ))
+        ))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -411,7 +438,7 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && parentWorkspaceExists(userId)
-          && incoming().diff(existing()).affectedKeys().hasOnly(['numero', 'orgao', 'uf', 'empresa', 'objeto', 'adesao', 'valorTotal', 'saldoCarona', 'vigenca', 'updatedAt']);
+          && incoming().diff(existing()).affectedKeys().hasOnly(['numero', 'orgao', 'uf', 'empresa', 'objeto', 'adesao', 'valorTotal', 'saldoCarona', 'vigenca', 'itens', 'updatedAt']);
         allow delete: if isValidId(userId) && isValidId(ataId) && isOwner(userId) && existing().ownerId == request.auth.uid && parentWorkspaceExists(userId);
       }
 
@@ -436,7 +463,7 @@ service cloud.firestore {
           && parentWorkspaceExists(userId)
           && (
             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
-            || incoming().diff(existing()).affectedKeys().hasOnly(['numero', 'tipo', 'ataId', 'orgao', 'valor', 'prazo', 'dataVenda', 'empresa', 'attachments', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['numero', 'tipo', 'ataId', 'orgao', 'valor', 'prazo', 'dataVenda', 'empresa', 'attachments', 'itensBaixa', 'updatedAt'])
           );
         allow delete: if isValidId(userId) && isValidId(empenhoId) && isOwner(userId) && existing().ownerId == request.auth.uid && parentWorkspaceExists(userId);
       }

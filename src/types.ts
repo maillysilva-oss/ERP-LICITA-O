@@ -119,6 +119,14 @@ export interface AgendaItem {
   notes?: string;
 }
 
+export interface AtaItem {
+  id: number;
+  descricao: string;
+  unidade: string;
+  quantidade: number;
+  valorUnitario: number;
+}
+
 export interface AtaARP {
   id: number;
   numero: string;
@@ -130,6 +138,15 @@ export interface AtaARP {
   valorTotal: number;
   saldoCarona: number;
   vigenca: string;
+  itens?: AtaItem[];
+}
+
+export interface EmpenhoBaixaItem {
+  ataItemId: number;
+  descricao: string;
+  unidade: string;
+  quantidade: number;
+  valorUnitario: number;
 }
 
 export interface EmpenhoItem {
@@ -144,6 +161,7 @@ export interface EmpenhoItem {
   empresa?: EmpresaId;
   status: string;
   attachments: Attachment[];
+  itensBaixa?: EmpenhoBaixaItem[];
 }
 
 export interface ContratoItem {

@@ -188,7 +188,7 @@ export function LandingView({
                       Sessão ativa: {displayName}
                     </p>
                     <p className="text-[11px] text-zinc-500 truncate">
-                      {currentUser.email}
+                      {currentUser.email || 'Conta Google conectada'}
                     </p>
                   </div>
                   <button

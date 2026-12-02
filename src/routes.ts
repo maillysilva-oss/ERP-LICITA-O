@@ -136,6 +136,12 @@ export function parseLocationPath(
       if (!Number.isNaN(id) && id > 0) {
         detailCardId = id;
       }
+    } else if (matchedTab === 'atas' && second.startsWith('editar-')) {
+      const id = Number(second.replace('editar-', ''));
+      if (!Number.isNaN(id) && id > 0) {
+        modalType = 'ata';
+        editId = id;
+      }
     } else if (matchedTab === 'empenhos' && second.startsWith('editar-')) {
       const id = Number(second.replace('editar-', ''));
       if (!Number.isNaN(id) && id > 0) {
