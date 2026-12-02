@@ -2,9 +2,9 @@ import express, { NextFunction, Request, Response } from "express";
 import { createServer as createViteServer } from "vite";
 import path from "path";
 import dotenv from "dotenv";
-import { runEditalAiQuery } from "./server/editalAi";
-import { runDocExtractQuery } from "./server/docExtract";
-import { runTrelloSyncAction } from "./server/trelloSync";
+import { runEditalAiQuery } from "./server/editalAi.js";
+import { runDocExtractQuery } from "./server/docExtract.js";
+import { runTrelloSyncAction } from "./server/trelloSync.js";
 
 dotenv.config();
 

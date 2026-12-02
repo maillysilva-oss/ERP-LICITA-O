@@ -131,10 +131,17 @@ async function parseDocExtractResponse<T>(resp: Response): Promise<T> {
   }
 
   if (!resp.ok || typeof data.error === 'string') {
+    const cleanRaw = rawText
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 160);
     const msg =
       typeof data.error === 'string' && data.error.trim()
         ? data.error
-        : `Erro ao analisar documento (HTTP ${resp.status}).`;
+        : cleanRaw
+          ? `Erro ao analisar documento (HTTP ${resp.status}): ${cleanRaw}`
+          : `Erro ao analisar documento (HTTP ${resp.status}).`;
     throw new Error(msg);
   }
   return data as T;

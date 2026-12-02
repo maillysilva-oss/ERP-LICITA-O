@@ -1,4 +1,17 @@
-import firebaseConfig from "../firebase-applet-config.json";
+import fs from "fs";
+import path from "path";
+
+const firebaseConfig = (() => {
+  try {
+    const raw = fs.readFileSync(
+      path.join(process.cwd(), "firebase-applet-config.json"),
+      "utf-8"
+    );
+    return JSON.parse(raw) as { apiKey?: string };
+  } catch {
+    return { apiKey: process.env.VITE_FIREBASE_API_KEY || "" };
+  }
+})();
 
 const TRELLO_BASE = "https://api.trello.com/1";
 
@@ -93,7 +106,7 @@ async function verifyFirebaseIdToken(
   try {
     const res = await fetch(
       `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(
-        firebaseConfig.apiKey
+        firebaseConfig.apiKey || ""
       )}`,
       {
         method: "POST",
