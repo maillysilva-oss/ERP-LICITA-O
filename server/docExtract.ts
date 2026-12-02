@@ -121,17 +121,39 @@ function isTransientError(msg: string): boolean {
   );
 }
 
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`Timeout após ${Math.round(ms / 1000)}s em ${label}`));
+    }, ms);
+    promise.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
 async function generateJsonWithRetry(
   ai: GoogleGenAI,
   parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }>,
   systemInstruction: string,
   responseSchema: Record<string, unknown>
 ): Promise<string> {
-  const attempts: Array<{ model: string; useLowThinking: boolean; waitMs: number }> = [
-    { model: "gemini-4-hydrogen", useLowThinking: true, waitMs: 0 },
-    { model: "gemini-4-hydrogen", useLowThinking: true, waitMs: 900 },
-    { model: "gemini-3.1-flash-lite", useLowThinking: false, waitMs: 600 },
-    { model: "gemini-3.1-flash-lite", useLowThinking: false, waitMs: 1400 },
+  const attempts: Array<{
+    model: string;
+    useLowThinking: boolean;
+    waitMs: number;
+    timeoutMs: number;
+  }> = [
+    { model: "gemini-3.1-flash-lite", useLowThinking: false, waitMs: 0, timeoutMs: 15000 },
+    { model: "gemini-4-hydrogen", useLowThinking: true, waitMs: 300, timeoutMs: 18000 },
+    { model: "gemini-3.1-flash-lite", useLowThinking: false, waitMs: 600, timeoutMs: 15000 },
   ];
 
   let lastError: unknown = null;
@@ -141,18 +163,22 @@ async function generateJsonWithRetry(
       await delay(attempt.waitMs);
     }
     try {
-      const response = await ai.models.generateContent({
-        model: attempt.model,
-        contents: { parts },
-        config: {
-          systemInstruction,
-          ...(attempt.useLowThinking
-            ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
-            : {}),
-          responseMimeType: "application/json",
-          responseSchema,
-        },
-      });
+      const response = await withTimeout(
+        ai.models.generateContent({
+          model: attempt.model,
+          contents: { parts },
+          config: {
+            systemInstruction,
+            ...(attempt.useLowThinking
+              ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
+              : {}),
+            responseMimeType: "application/json",
+            responseSchema,
+          },
+        }),
+        attempt.timeoutMs,
+        attempt.model
+      );
       const text = response.text?.trim();
       if (text) return text;
       lastError = new Error("Resposta vazia do modelo.");
@@ -168,6 +194,27 @@ async function generateJsonWithRetry(
   throw lastError instanceof Error
     ? lastError
     : new Error(String(lastError || "Falha na leitura do documento."));
+}
+
+function formatItemWithLotePrefix(
+  loteRaw: unknown,
+  itemNumRaw: unknown,
+  descRaw: unknown
+): string {
+  const lote = String(loteRaw ?? "").trim();
+  const itemNum = String(itemNumRaw ?? "").trim();
+  const desc = String(descRaw ?? "").trim();
+  if (!desc) return "";
+
+  const tags: string[] = [];
+  if (lote && !/^\[?\s*lote\b/i.test(desc)) {
+    tags.push(/^lote\b/i.test(lote) ? lote : `Lote ${lote}`);
+  }
+  if (itemNum && !/\bitem\s*[:#]?\s*/i.test(desc.slice(0, 28))) {
+    tags.push(/^item\b/i.test(itemNum) ? itemNum : `Item ${itemNum}`);
+  }
+  const prefix = tags.length > 0 ? `[${tags.join(" / ")}] ` : "";
+  return `${prefix}${desc}`.slice(0, 500);
 }
 
 export async function runDocExtractQuery(
@@ -249,9 +296,14 @@ export async function runDocExtractQuery(
     });
 
     if (mode === "ata") {
-      const promptText = `Analise o documento anexo ("${fileName}") — que pode ser uma Ata de Registro de Preços (ARP), Termo de Contrato, Homologação ou Planilha de Itens.
+      const promptText = `Analise o documento anexo ("${fileName}") — que pode ser uma Ata de Registro de Preços (ARP), Termo de Contrato, Termo de Homologação ou Planilha de Itens.
 
-Extraia com precisão os dados cadastrais e TODOS os itens da tabela/planilha presente no documento:
+IMPORTANTE SOBRE COMO IDENTIFICAR OS ITENS:
+1. Primeiro procure tabelas/planilhas de preços e itens.
+2. Caso o documento NÃO possua planilha/tabela estruturada, procure em TODO o texto corrido, cláusulas do objeto/preço, anexos ou listas numeradas por identificações de **Lote / Grupo** (ex.: "LOTE 01", "Lote Único", "Grupo 1") e **Item** (ex.: "Item 01", "ITEM 1", "1.", "2.") e extraia cada item/lote mesmo que esteja em formato de parágrafo/cláusula!
+3. Se um lote/item tiver apenas o valor total da linha (sem preço unitário explícito) e quantidade > 0, calcule valorUnitario = valorTotalLinha / quantidade. Se houver apenas o objeto do contrato como item único sem quantidade explícita, use quantidade = 1 e valorUnitario = valorTotal.
+
+Extraia com precisão os dados cadastrais e TODOS os itens identificados:
 - numero: número da Ata ou Contrato (ex.: "ARP 042/2026", "Contrato 015/2026"). Se não houver, use referência do pregão ou nome curto.
 - orgao: nome do órgão público gerenciador/contratante (ex.: "Prefeitura Municipal de Londrina/PR", "Fundo Municipal de Saúde de Rio Verde/GO").
 - uf: sigla do estado com 2 letras maiúsculas (ex.: "PR", "GO", "SP"). Deduza pelo órgão/cidade/CNPJ se não estiver explícita.
@@ -260,11 +312,14 @@ Extraia com precisão os dados cadastrais e TODOS os itens da tabela/planilha pr
 - adesao: "COM" se permitir adesão/carona ou se não proibir expressamente; "SEM" apenas se proibir adesão/carona.
 - vigenca: data final da vigência no formato YYYY-MM-DD (se houver prazo de 12 meses a partir da assinatura, calcule a data final; se não houver data identificável, retorne "").
 - valorTotal: valor global total da ata/contrato em número decimal (ex.: 15400.50).
-- itens: lista completa dos itens da tabela/planilha no documento. Para cada linha/item da tabela:
-  - descricao: descrição do produto/serviço (máx. 450 caracteres).
+- itens: lista completa dos itens encontrados (em planilha OU por Lote/Item no texto):
+  - lote: número ou nome do lote/grupo se constar (ex.: "01", "Único", ou "" se não houver).
+  - itemNumero: número do item se constar (ex.: "01", "1", "2", ou "" se não houver).
+  - descricao: descrição do produto/serviço (máx. 420 caracteres).
   - unidade: unidade de medida em maiúsculas (ex.: "UNIDADE", "CAIXA", "FRASCO", "ROLO", "PAR", "MÊS", "SERVIÇO").
-  - quantidade: quantidade registrada na ata/contrato (número).
+  - quantidade: quantidade registrada na ata/contrato (número; use 1 se não informada em contrato de item único).
   - valorUnitario: preço unitário em reais (número decimal). Atenção para não confundir valor unitário com valor total da linha!
+  - valorTotalLinha: valor total daquele item/lote se informado (usado apenas como conferência se valorUnitario vier 0).
 
 ${KNOWN_COMPANIES_CONTEXT}
 
@@ -284,7 +339,7 @@ ${documentText ? `\nCONTEÚDO EXTRAÍDO DO DOCUMENTO:\n${documentText}` : ""}`;
       const jsonText = await generateJsonWithRetry(
         ai,
         parts,
-        "Você é um extrator de dados estruturados especializado em Atas de Registro de Preços, Contratos Administrativos e Planilhas Licitatórias brasileiras. Extraia exclusivamente o que está no documento, sem inventar itens ou valores.",
+        "Você é um extrator de dados estruturados especializado em Atas de Registro de Preços, Contratos Administrativos e Planilhas Licitatórias brasileiras. Extraia os itens tanto de tabelas quanto de cláusulas escritas por Lote ou Item, exclusivamente a partir do documento fornecido.",
         {
           type: Type.OBJECT,
           properties: {
@@ -301,10 +356,13 @@ ${documentText ? `\nCONTEÚDO EXTRAÍDO DO DOCUMENTO:\n${documentText}` : ""}`;
               items: {
                 type: Type.OBJECT,
                 properties: {
+                  lote: { type: Type.STRING },
+                  itemNumero: { type: Type.STRING },
                   descricao: { type: Type.STRING },
                   unidade: { type: Type.STRING },
                   quantidade: { type: Type.NUMBER },
                   valorUnitario: { type: Type.NUMBER },
+                  valorTotalLinha: { type: Type.NUMBER },
                 },
               },
             },
@@ -318,14 +376,25 @@ ${documentText ? `\nCONTEÚDO EXTRAÍDO DO DOCUMENTO:\n${documentText}` : ""}`;
         .slice(0, 100)
         .map((row) => {
           const r = (row || {}) as Record<string, unknown>;
+          const qtyRaw = cleanPositiveNum(r.quantidade);
+          const quantidade = qtyRaw > 0 ? qtyRaw : 1;
+          let valorUnitario = cleanPositiveNum(r.valorUnitario);
+          const totalLinha = cleanPositiveNum(r.valorTotalLinha);
+          if (valorUnitario === 0 && totalLinha > 0 && quantidade > 0) {
+            valorUnitario = Number((totalLinha / quantidade).toFixed(4));
+          }
           return {
-            descricao: String(r.descricao || "").trim().slice(0, 500),
+            descricao: formatItemWithLotePrefix(
+              r.lote,
+              r.itemNumero,
+              r.descricao
+            ),
             unidade: String(r.unidade || "UNIDADE")
               .trim()
               .toUpperCase()
               .slice(0, 40),
-            quantidade: cleanPositiveNum(r.quantidade),
-            valorUnitario: cleanPositiveNum(r.valorUnitario),
+            quantidade,
+            valorUnitario,
           };
         })
         .filter((i) => i.descricao.length > 0);
@@ -384,6 +453,10 @@ ${documentText ? `\nCONTEÚDO EXTRAÍDO DO DOCUMENTO:\n${documentText}` : ""}`;
 
     const empenhoPrompt = `Analise o documento anexo ("${fileName}") — uma Nota de Empenho (NE), Ordem de Fornecimento (OF), Autorização de Fornecimento (AF) ou Dispensa.
 
+IMPORTANTE SOBRE COMO IDENTIFICAR OS ITENS:
+1. Procure primeiro tabelas/planilhas de itens na Nota de Empenho.
+2. Caso não esteja em tabela, identifique os itens no texto/especificação da despesa buscando referências por **Lote / Item** (ex.: "Lote 01", "Item 02", "1.", "2.") e quantidades/valores descritos no corpo do documento.
+
 Extraia com precisão:
 - tipo: "Dispensa" se o documento indicar dispensa de licitação / contratação direta, caso contrário "Empenho".
 - numero: número da Nota de Empenho / OF / AF (ex.: "NE 2026/00412", "AF 105/2026").
@@ -395,11 +468,13 @@ Extraia com precisão:
 - ataNumeroReferencia: número da Ata/Pregão/Contrato citado no empenho, se houver.
 - suggestedAtaId: se houver uma Ata correspondente na lista "ATAS CADASTRADAS NO SISTEMA" abaixo (ou se "selecionadaAtualmente" for true e compatível), retorne exatamente o "ataId" (string); senão retorne "".
 - itens: lista de todos os itens/materiais solicitados no empenho:
+  - lote: número/identificador do lote se citado (ou "").
+  - itemNumero: número do item se citado (ou "").
   - descricao: descrição do item no empenho.
   - unidade: unidade em maiúsculas.
   - quantidade: quantidade empenhada/solicitada (número).
   - valorUnitario: valor unitário do item (número).
-  - matchedAtaItemId: ID numérico ("id") do item correspondente dentro da lista de itens da Ata selecionada/sugerida (considere similaridade semântica, código/medida e valor unitário aproximado). Se não houver correspondência segura, retorne 0.
+  - matchedAtaItemId: ID numérico ("id") do item correspondente dentro da lista de itens da Ata selecionada/sugerida (considere Lote/Item, similaridade de descrição, código/medida e valor unitário aproximado). Se não houver correspondência segura, retorne 0.
 
 ${KNOWN_COMPANIES_CONTEXT}
 ${atasContextText}
@@ -419,7 +494,7 @@ ${documentText ? `\nCONTEÚDO EXTRAÍDO DO DOCUMENTO:\n${documentText}` : ""}`;
     const jsonText = await generateJsonWithRetry(
       ai,
       parts,
-      "Você é um extrator de dados estruturados especializado em Notas de Empenho, Ordens de Fornecimento e Autorizações de Fornecimento públicas brasileiras. Extraia exclusivamente os dados presentes no documento e faça o vínculo preciso com os itens da Ata fornecida.",
+      "Você é um extrator de dados estruturados especializado em Notas de Empenho, Ordens de Fornecimento e Autorizações de Fornecimento públicas brasileiras. Extraia itens tanto de planilhas quanto de descrições por Lote ou Item e faça o vínculo preciso com os itens da Ata fornecida.",
       {
         type: Type.OBJECT,
         properties: {
@@ -437,6 +512,8 @@ ${documentText ? `\nCONTEÚDO EXTRAÍDO DO DOCUMENTO:\n${documentText}` : ""}`;
             items: {
               type: Type.OBJECT,
               properties: {
+                lote: { type: Type.STRING },
+                itemNumero: { type: Type.STRING },
                 descricao: { type: Type.STRING },
                 unidade: { type: Type.STRING },
                 quantidade: { type: Type.NUMBER },
@@ -456,7 +533,11 @@ ${documentText ? `\nCONTEÚDO EXTRAÍDO DO DOCUMENTO:\n${documentText}` : ""}`;
       .map((row) => {
         const r = (row || {}) as Record<string, unknown>;
         return {
-          descricao: String(r.descricao || "").trim().slice(0, 500),
+          descricao: formatItemWithLotePrefix(
+            r.lote,
+            r.itemNumero,
+            r.descricao
+          ),
           unidade: String(r.unidade || "UNIDADE")
             .trim()
             .toUpperCase()

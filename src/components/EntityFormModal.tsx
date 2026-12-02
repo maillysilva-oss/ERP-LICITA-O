@@ -1129,8 +1129,8 @@ export function EntityFormModal({
                       </p>
                       <p className="text-[11px] text-zinc-400">
                         {isExtractingDoc
-                          ? 'Lendo documento e extraindo planilha de itens...'
-                          : 'Anexe ou arraste o PDF (ou Excel/DOCX) para importar órgão, vigência e todos os itens.'}
+                          ? 'Lendo documento e identificando planilha, lotes ou itens...'
+                          : 'Anexe ou arraste o PDF para importar órgão, vigência e os itens (por planilha, lote ou item).'}
                       </p>
                     </div>
                   </div>

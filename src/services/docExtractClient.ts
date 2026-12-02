@@ -284,6 +284,19 @@ export function matchEmpenhoItemsToAta(
 
   const ataById = new Map<number, AtaItem>(ataItems.map((i) => [i.id, i]));
 
+  const extractLoteItemNums = (text: string) => {
+    const norm = text
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+    const loteMatch = norm.match(/\blote\s*(?:n[o°º.]*)?\s*0*([a-z0-9]+)/i);
+    const itemMatch = norm.match(/\bitem\s*(?:n[o°º.]*)?\s*0*([a-z0-9]+)/i);
+    return {
+      lote: loteMatch ? loteMatch[1] : '',
+      item: itemMatch ? itemMatch[1] : '',
+    };
+  };
+
   for (const extItem of extractedItems) {
     let target: AtaItem | undefined =
       extItem.matchedAtaItemId > 0
@@ -293,6 +306,7 @@ export function matchEmpenhoItemsToAta(
     if (!target) {
       const extTokens = normalizeMatchTokens(extItem.descricao);
       const extTokenSet = new Set(extTokens);
+      const extRef = extractLoteItemNums(extItem.descricao);
       let bestScore = 0;
 
       for (const candidate of ataItems) {
@@ -318,7 +332,16 @@ export function matchEmpenhoItemsToAta(
           priceBonus = 0.25;
         }
 
-        const totalScore = jaccard + priceBonus;
+        const candRef = extractLoteItemNums(candidate.descricao);
+        let refBonus = 0;
+        if (extRef.lote && candRef.lote && extRef.lote === candRef.lote) {
+          refBonus += 0.18;
+        }
+        if (extRef.item && candRef.item && extRef.item === candRef.item) {
+          refBonus += 0.22;
+        }
+
+        const totalScore = jaccard + priceBonus + refBonus;
         if (totalScore > bestScore && totalScore >= 0.35) {
           bestScore = totalScore;
           target = candidate;
