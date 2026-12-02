@@ -42,7 +42,9 @@ declare global {
         promise: Promise<{
           numPages: number;
           getPage: (pageNumber: number) => Promise<{
-            getTextContent: () => Promise<{ items: Array<{ str: string }> }>;
+            getTextContent: () => Promise<{
+              items: Array<{ str: string; transform?: number[] }>;
+            }>;
           }>;
         }>;
       };
@@ -365,10 +367,28 @@ export async function extractFileText(file: File): Promise<string> {
       for (let p = 1; p <= maxPages; p++) {
         const page = await pdf.getPage(p);
         const content = await page.getTextContent();
-        const pageText = content.items
-          .map((i) => i.str)
-          .join(' ')
-          .replace(/[ \t]+/g, ' ')
+        const rows: Array<{ y: number; chunks: Array<{ x: number; str: string }> }> = [];
+        for (const item of content.items) {
+          const s = (item.str || '').trim();
+          if (!s) continue;
+          const x = item.transform ? item.transform[4] ?? 0 : 0;
+          const y = item.transform ? item.transform[5] ?? 0 : 0;
+          const existingRow = rows.find((r) => Math.abs(r.y - y) <= 3);
+          if (existingRow) {
+            existingRow.chunks.push({ x, str: s });
+          } else {
+            rows.push({ y, chunks: [{ x, str: s }] });
+          }
+        }
+        rows.sort((a, b) => b.y - a.y);
+        const pageText = rows
+          .map((r) =>
+            r.chunks
+              .sort((a, b) => a.x - b.x)
+              .map((c) => c.str)
+              .join(' | ')
+          )
+          .join('\n')
           .trim();
         if (pageText) {
           text += `\n[Página ${p}]\n${pageText}\n`;

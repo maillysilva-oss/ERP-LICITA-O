@@ -1,4 +1,4 @@
-import express from "express";
+import express, { NextFunction, Request, Response } from "express";
 import { createServer as createViteServer } from "vite";
 import path from "path";
 import dotenv from "dotenv";
@@ -16,23 +16,50 @@ async function startServer() {
 
   // ==================== GEMINI EDITAL PROXY ====================
   app.post("/api/edital-ai", async (req, res) => {
-    const result = await runEditalAiQuery(req.body ?? {});
-    return res.status(result.status).json(result.body);
+    try {
+      const result = await runEditalAiQuery(req.body ?? {});
+      return res.status(result.status).json(result.body);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return res.status(500).json({ available: true, error: `Erro interno: ${msg}` });
+    }
   });
 
   // ==================== GEMINI DOCUMENT EXTRACTOR ====================
   app.post("/api/doc-extract", async (req, res) => {
-    const result = await runDocExtractQuery(req.body ?? {});
-    return res.status(result.status).json(result.body);
+    try {
+      const result = await runDocExtractQuery(req.body ?? {});
+      return res.status(result.status).json(result.body);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return res.status(500).json({ available: true, error: `Erro ao processar documento: ${msg}` });
+    }
   });
 
   // ==================== TRELLO 2-WAY SYNC PROXY ====================
   app.post("/api/trello", async (req, res) => {
-    const result = await runTrelloSyncAction(
-      req.body ?? {},
-      req.headers.authorization
-    );
-    return res.status(result.status).json(result.body);
+    try {
+      const result = await runTrelloSyncAction(
+        req.body ?? {},
+        req.headers.authorization
+      );
+      return res.status(result.status).json(result.body);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return res.status(500).json({ error: `Erro na integração Trello: ${msg}` });
+    }
+  });
+
+  // Ensure middleware/body-parser errors (e.g., PayloadTooLargeError) always return JSON
+  app.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
+    if (!err) return next();
+    const e = err as { status?: number; statusCode?: number; type?: string; message?: string };
+    const status = e.status || e.statusCode || 500;
+    const message =
+      e.type === "entity.too.large"
+        ? "Arquivo muito grande para envio direto. Tente um PDF menor ou em formato Excel/texto."
+        : e.message || "Erro interno no servidor.";
+    return res.status(status).json({ available: true, error: message });
   });
 
   if (process.env.NODE_ENV !== "production") {

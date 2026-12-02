@@ -104,6 +104,72 @@ function cleanPositiveNum(val: unknown): number {
   return Number.isFinite(n) && n >= 0 ? n : 0;
 }
 
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isTransientError(msg: string): boolean {
+  const lower = msg.toLowerCase();
+  return (
+    lower.includes("503") ||
+    lower.includes("unavailable") ||
+    lower.includes("high demand") ||
+    lower.includes("overloaded") ||
+    lower.includes("internal") ||
+    lower.includes("timeout") ||
+    lower.includes("econnreset")
+  );
+}
+
+async function generateJsonWithRetry(
+  ai: GoogleGenAI,
+  parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }>,
+  systemInstruction: string,
+  responseSchema: Record<string, unknown>
+): Promise<string> {
+  const attempts: Array<{ model: string; useLowThinking: boolean; waitMs: number }> = [
+    { model: "gemini-4-hydrogen", useLowThinking: true, waitMs: 0 },
+    { model: "gemini-4-hydrogen", useLowThinking: true, waitMs: 900 },
+    { model: "gemini-3.1-flash-lite", useLowThinking: false, waitMs: 600 },
+    { model: "gemini-3.1-flash-lite", useLowThinking: false, waitMs: 1400 },
+  ];
+
+  let lastError: unknown = null;
+
+  for (const attempt of attempts) {
+    if (attempt.waitMs > 0) {
+      await delay(attempt.waitMs);
+    }
+    try {
+      const response = await ai.models.generateContent({
+        model: attempt.model,
+        contents: { parts },
+        config: {
+          systemInstruction,
+          ...(attempt.useLowThinking
+            ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
+            : {}),
+          responseMimeType: "application/json",
+          responseSchema,
+        },
+      });
+      const text = response.text?.trim();
+      if (text) return text;
+      lastError = new Error("Resposta vazia do modelo.");
+    } catch (err) {
+      lastError = err;
+      const msg = err instanceof Error ? err.message : String(err);
+      if (!isTransientError(msg)) {
+        throw err;
+      }
+    }
+  }
+
+  throw lastError instanceof Error
+    ? lastError
+    : new Error(String(lastError || "Falha na leitura do documento."));
+}
+
 export async function runDocExtractQuery(
   payload: DocExtractRequest
 ): Promise<DocExtractResult> {
@@ -172,18 +238,18 @@ export async function runDocExtractQuery(
       ? payload.selectedAtaId.trim()
       : "";
 
-  const ai = new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      headers: {
-        "User-Agent": "aistudio-build",
-      },
-    },
-  });
-
   try {
+    const ai = new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        headers: {
+          "User-Agent": "aistudio-build",
+        },
+      },
+    });
+
     if (mode === "ata") {
-      const promptText = `Analise o documento anexo ("${fileName}") — que pode ser uma Ata de Registro de Preços (ARP), Termo de Contrato, Homologação ou Planilha de Itens em PDF.
+      const promptText = `Analise o documento anexo ("${fileName}") — que pode ser uma Ata de Registro de Preços (ARP), Termo de Contrato, Homologação ou Planilha de Itens.
 
 Extraia com precisão os dados cadastrais e TODOS os itens da tabela/planilha presente no documento:
 - numero: número da Ata ou Contrato (ex.: "ARP 042/2026", "Contrato 015/2026"). Se não houver, use referência do pregão ou nome curto.
@@ -195,7 +261,7 @@ Extraia com precisão os dados cadastrais e TODOS os itens da tabela/planilha pr
 - vigenca: data final da vigência no formato YYYY-MM-DD (se houver prazo de 12 meses a partir da assinatura, calcule a data final; se não houver data identificável, retorne "").
 - valorTotal: valor global total da ata/contrato em número decimal (ex.: 15400.50).
 - itens: lista completa dos itens da tabela/planilha no documento. Para cada linha/item da tabela:
-  - descricao: descrição do produto/serviço (incluindo código/especificação relevante se útil, máx. 450 caracteres).
+  - descricao: descrição do produto/serviço (máx. 450 caracteres).
   - unidade: unidade de medida em maiúsculas (ex.: "UNIDADE", "CAIXA", "FRASCO", "ROLO", "PAR", "MÊS", "SERVIÇO").
   - quantidade: quantidade registrada na ata/contrato (número).
   - valorUnitario: preço unitário em reais (número decimal). Atenção para não confundir valor unitário com valor total da linha!
@@ -215,46 +281,38 @@ ${documentText ? `\nCONTEÚDO EXTRAÍDO DO DOCUMENTO:\n${documentText}` : ""}`;
       }
       parts.push({ text: promptText });
 
-      const response = await ai.models.generateContent({
-        model: "gemini-4-hydrogen",
-        contents: { parts },
-        config: {
-          systemInstruction:
-            "Você é um extrator de dados estruturados especializado em Atas de Registro de Preços, Contratos Administrativos e Planilhas Licitatórias brasileiras. Extraia exclusivamente o que está no documento, sem inventar itens ou valores.",
-          thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
-          responseMimeType: "application/json",
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              numero: { type: Type.STRING },
-              orgao: { type: Type.STRING },
-              uf: { type: Type.STRING },
-              empresa: { type: Type.STRING },
-              objeto: { type: Type.STRING },
-              adesao: { type: Type.STRING },
-              vigenca: { type: Type.STRING },
-              valorTotal: { type: Type.NUMBER },
-              itens: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    descricao: { type: Type.STRING },
-                    unidade: { type: Type.STRING },
-                    quantidade: { type: Type.NUMBER },
-                    valorUnitario: { type: Type.NUMBER },
-                  },
+      const jsonText = await generateJsonWithRetry(
+        ai,
+        parts,
+        "Você é um extrator de dados estruturados especializado em Atas de Registro de Preços, Contratos Administrativos e Planilhas Licitatórias brasileiras. Extraia exclusivamente o que está no documento, sem inventar itens ou valores.",
+        {
+          type: Type.OBJECT,
+          properties: {
+            numero: { type: Type.STRING },
+            orgao: { type: Type.STRING },
+            uf: { type: Type.STRING },
+            empresa: { type: Type.STRING },
+            objeto: { type: Type.STRING },
+            adesao: { type: Type.STRING },
+            vigenca: { type: Type.STRING },
+            valorTotal: { type: Type.NUMBER },
+            itens: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  descricao: { type: Type.STRING },
+                  unidade: { type: Type.STRING },
+                  quantidade: { type: Type.NUMBER },
+                  valorUnitario: { type: Type.NUMBER },
                 },
               },
             },
           },
-        },
-      });
+        }
+      );
 
-      const parsed = JSON.parse((response.text ?? "{}").trim()) as Record<
-        string,
-        unknown
-      >;
+      const parsed = JSON.parse(jsonText) as Record<string, unknown>;
       const rawItens = Array.isArray(parsed.itens) ? parsed.itens : [];
       const itens: ExtractedAtaItem[] = rawItens
         .slice(0, 100)
@@ -296,7 +354,9 @@ ${documentText ? `\nCONTEÚDO EXTRAÍDO DO DOCUMENTO:\n${documentText}` : ""}`;
         adesao: parsed.adesao === "SEM" ? "SEM" : "COM",
         vigenca: normalizeDateYYYYMMDD(parsed.vigenca),
         valorTotal:
-          sumItens > 0 ? Number(sumItens.toFixed(2)) : Number(parsedTotal.toFixed(2)),
+          sumItens > 0
+            ? Number(sumItens.toFixed(2))
+            : Number(parsedTotal.toFixed(2)),
         itens,
       };
 
@@ -322,7 +382,7 @@ ${documentText ? `\nCONTEÚDO EXTRAÍDO DO DOCUMENTO:\n${documentText}` : ""}`;
           ).slice(0, 35000)}`
         : "";
 
-    const empenhoPrompt = `Analise o documento anexo ("${fileName}") — uma Nota de Empenho (NE), Ordem de Fornecimento (OF), Autorização de Fornecimento (AF) ou Dispensa em PDF.
+    const empenhoPrompt = `Analise o documento anexo ("${fileName}") — uma Nota de Empenho (NE), Ordem de Fornecimento (OF), Autorização de Fornecimento (AF) ou Dispensa.
 
 Extraia com precisão:
 - tipo: "Dispensa" se o documento indicar dispensa de licitação / contratação direta, caso contrário "Empenho".
@@ -356,48 +416,40 @@ ${documentText ? `\nCONTEÚDO EXTRAÍDO DO DOCUMENTO:\n${documentText}` : ""}`;
     }
     parts.push({ text: empenhoPrompt });
 
-    const response = await ai.models.generateContent({
-      model: "gemini-4-hydrogen",
-      contents: { parts },
-      config: {
-        systemInstruction:
-          "Você é um extrator de dados estruturados especializado em Notas de Empenho, Ordens de Fornecimento e Autorizações de Fornecimento públicas brasileiras. Extraia exclusivamente os dados presentes no documento e faça o vínculo preciso com os itens da Ata fornecida.",
-        thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
-        responseMimeType: "application/json",
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            tipo: { type: Type.STRING },
-            numero: { type: Type.STRING },
-            orgao: { type: Type.STRING },
-            empresa: { type: Type.STRING },
-            dataVenda: { type: Type.STRING },
-            prazo: { type: Type.STRING },
-            valor: { type: Type.NUMBER },
-            ataNumeroReferencia: { type: Type.STRING },
-            suggestedAtaId: { type: Type.STRING },
-            itens: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  descricao: { type: Type.STRING },
-                  unidade: { type: Type.STRING },
-                  quantidade: { type: Type.NUMBER },
-                  valorUnitario: { type: Type.NUMBER },
-                  matchedAtaItemId: { type: Type.INTEGER },
-                },
+    const jsonText = await generateJsonWithRetry(
+      ai,
+      parts,
+      "Você é um extrator de dados estruturados especializado em Notas de Empenho, Ordens de Fornecimento e Autorizações de Fornecimento públicas brasileiras. Extraia exclusivamente os dados presentes no documento e faça o vínculo preciso com os itens da Ata fornecida.",
+      {
+        type: Type.OBJECT,
+        properties: {
+          tipo: { type: Type.STRING },
+          numero: { type: Type.STRING },
+          orgao: { type: Type.STRING },
+          empresa: { type: Type.STRING },
+          dataVenda: { type: Type.STRING },
+          prazo: { type: Type.STRING },
+          valor: { type: Type.NUMBER },
+          ataNumeroReferencia: { type: Type.STRING },
+          suggestedAtaId: { type: Type.STRING },
+          itens: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                descricao: { type: Type.STRING },
+                unidade: { type: Type.STRING },
+                quantidade: { type: Type.NUMBER },
+                valorUnitario: { type: Type.NUMBER },
+                matchedAtaItemId: { type: Type.INTEGER },
               },
             },
           },
         },
-      },
-    });
+      }
+    );
 
-    const parsed = JSON.parse((response.text ?? "{}").trim()) as Record<
-      string,
-      unknown
-    >;
+    const parsed = JSON.parse(jsonText) as Record<string, unknown>;
     const rawItens = Array.isArray(parsed.itens) ? parsed.itens : [];
     const itens: ExtractedEmpenhoItem[] = rawItens
       .slice(0, 100)
@@ -479,6 +531,17 @@ ${documentText ? `\nCONTEÚDO EXTRAÍDO DO DOCUMENTO:\n${documentText}` : ""}`;
           available: true,
           error:
             "Limite de requisições da API Gemini atingido no momento. Aguarde alguns instantes e tente novamente.",
+        },
+      };
+    }
+
+    if (isTransientError(msg)) {
+      return {
+        status: 503,
+        body: {
+          available: true,
+          error:
+            "O serviço de IA está com pico temporário de demanda (503). Aguarde alguns segundos e tente importar o arquivo novamente.",
         },
       };
     }

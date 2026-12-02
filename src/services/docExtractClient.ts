@@ -39,7 +39,7 @@ export interface ExtractedEmpenhoPayload {
   itens: ExtractedEmpenhoItemPayload[];
 }
 
-const MAX_BINARY_BYTES = 6 * 1024 * 1024;
+const MAX_BINARY_BYTES = 3 * 1024 * 1024;
 
 function readFileAsBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -61,23 +61,46 @@ async function prepareDocumentInput(file: File): Promise<{
   documentText?: string;
 }> {
   const ext = file.name.split('.').pop()?.toLowerCase() || '';
-  const isPdfOrImage =
-    ext === 'pdf' ||
-    file.type === 'application/pdf' ||
+  const isPdf = ext === 'pdf' || file.type === 'application/pdf';
+  const isImage =
     ['png', 'jpg', 'jpeg', 'webp'].includes(ext) ||
     file.type.startsWith('image/');
 
-  if (isPdfOrImage && file.size <= MAX_BINARY_BYTES) {
+  if (isPdf) {
+    const extractedText = await extractFileText(file);
+    const nonSpaceLen = extractedText.replace(/\s+/g, '').length;
+    if (nonSpaceLen >= 80 && !extractedText.startsWith('[Erro ao extrair')) {
+      return {
+        fileName: file.name,
+        mimeType: 'application/pdf',
+        documentText: extractedText,
+      };
+    }
+    if (file.size <= MAX_BINARY_BYTES) {
+      const fileBase64 = await readFileAsBase64(file);
+      return {
+        fileName: file.name,
+        mimeType: 'application/pdf',
+        fileBase64,
+      };
+    }
+    throw new Error(
+      'Este PDF parece ser digitalizado (imagem) e ultrapassa 3 MB. Reduza o tamanho do PDF ou exporte em Excel/texto.'
+    );
+  }
+
+  if (isImage) {
+    if (file.size > MAX_BINARY_BYTES) {
+      throw new Error('A imagem ultrapassa 3 MB. Envie uma imagem menor.');
+    }
     const fileBase64 = await readFileAsBase64(file);
     const mimeType =
       file.type ||
-      (ext === 'pdf'
-        ? 'application/pdf'
-        : ext === 'png'
-          ? 'image/png'
-          : ext === 'webp'
-            ? 'image/webp'
-            : 'image/jpeg');
+      (ext === 'png'
+        ? 'image/png'
+        : ext === 'webp'
+          ? 'image/webp'
+          : 'image/jpeg');
     return {
       fileName: file.name,
       mimeType,
@@ -88,7 +111,7 @@ async function prepareDocumentInput(file: File): Promise<{
   const documentText = await extractFileText(file);
   if (!documentText || documentText.startsWith('[Erro ao extrair')) {
     throw new Error(
-      'Não foi possível extrair o conteúdo deste arquivo. Tente enviar um PDF de até 6 MB, XLSX, DOCX ou TXT.'
+      'Não foi possível ler este arquivo. Envie em PDF, XLSX, XLS, DOCX, CSV, TXT ou imagem.'
     );
   }
   return {
@@ -96,6 +119,25 @@ async function prepareDocumentInput(file: File): Promise<{
     mimeType: file.type || 'text/plain',
     documentText,
   };
+}
+
+async function parseDocExtractResponse<T>(resp: Response): Promise<T> {
+  const rawText = await resp.text();
+  let data: Record<string, unknown> = {};
+  try {
+    data = JSON.parse(rawText) as Record<string, unknown>;
+  } catch {
+    data = {};
+  }
+
+  if (!resp.ok || typeof data.error === 'string') {
+    const msg =
+      typeof data.error === 'string' && data.error.trim()
+        ? data.error
+        : `Erro ao analisar documento (HTTP ${resp.status}).`;
+    throw new Error(msg);
+  }
+  return data as T;
 }
 
 export async function extractAtaFromDocument(
@@ -111,18 +153,11 @@ export async function extractAtaFromDocument(
     }),
   });
 
-  const data = (await resp.json().catch(() => ({}))) as {
+  const data = await parseDocExtractResponse<{
     available?: boolean;
     ata?: ExtractedAtaPayload;
-    error?: string;
-    reason?: string;
-  };
+  }>(resp);
 
-  if (!resp.ok || data.error) {
-    throw new Error(
-      data.error || `Erro ao analisar documento (HTTP ${resp.status}).`
-    );
-  }
   if (!data.available || !data.ata) {
     throw new Error(
       'Leitura automática com IA indisponível no momento. Verifique a configuração da API.'
@@ -160,17 +195,11 @@ export async function extractEmpenhoFromDocument(
     }),
   });
 
-  const data = (await resp.json().catch(() => ({}))) as {
+  const data = await parseDocExtractResponse<{
     available?: boolean;
     empenho?: ExtractedEmpenhoPayload;
-    error?: string;
-  };
+  }>(resp);
 
-  if (!resp.ok || data.error) {
-    throw new Error(
-      data.error || `Erro ao ler Nota de Empenho (HTTP ${resp.status}).`
-    );
-  }
   if (!data.available || !data.empenho) {
     throw new Error(
       'Leitura automática com IA indisponível no momento. Verifique a configuração da API.'
