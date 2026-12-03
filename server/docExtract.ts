@@ -76,8 +76,8 @@ export interface DocExtractResult {
 }
 
 const KNOWN_COMPANIES_CONTEXT = `Empresas do grupo (para identificar o campo "empresa" pelo CNPJ ou Razão Social no documento, se constar):
-- "print_band": Print Band Produtos e Serviços para Saúde Eireli / PrintPress (CNPJ 30.892.345/0001-10 ou nomes Print Band / PrintPress)
-- "ag_comercio": AG Comércio de Máquinas e Equipamentos para Saúde (CNPJ 45.123.789/0001-22 ou nome AG Comércio)
+- "print_band": Print Band Produtos e Serviços para Saúde Eireli / PrintPress (CNPJ 07.990.743/0001-03 ou nomes Print Band / PrintPress)
+- "ag_comercio": AG Comércio de Máquinas e Equipamentos para Saúde Ltda (CNPJ 13.944.402/0001-96 ou nome AG Comércio)
 Se não for possível identificar qual das duas empresas está no documento, retorne "" para "empresa".`;
 
 function normalizeDateYYYYMMDD(val: unknown): string {
@@ -117,8 +117,18 @@ function isTransientError(msg: string): boolean {
     lower.includes("overloaded") ||
     lower.includes("internal") ||
     lower.includes("timeout") ||
-    lower.includes("econnreset")
+    lower.includes("econnreset") ||
+    lower.includes("etimedout") ||
+    lower.includes("fetch failed")
   );
+}
+
+function compactLargeDocumentText(text: string, maxChars = 55000): string {
+  const trimmed = text.trim();
+  if (trimmed.length <= maxChars) return trimmed;
+  const head = trimmed.slice(0, 40000);
+  const tail = trimmed.slice(-(maxChars - 40000));
+  return `${head}\n\n[... trechos intermediários omitidos para agilizar leitura ...]\n\n${tail}`;
 }
 
 function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
@@ -148,19 +158,21 @@ async function generateJsonWithRetry(
   const attempts: Array<{
     model: string;
     useLowThinking: boolean;
-    waitMs: number;
+    baseWaitMs: number;
     timeoutMs: number;
   }> = [
-    { model: "gemini-3.1-flash-lite", useLowThinking: false, waitMs: 0, timeoutMs: 15000 },
-    { model: "gemini-4-hydrogen", useLowThinking: true, waitMs: 300, timeoutMs: 18000 },
-    { model: "gemini-3.1-flash-lite", useLowThinking: false, waitMs: 600, timeoutMs: 15000 },
+    { model: "gemini-4-hydrogen", useLowThinking: true, baseWaitMs: 0, timeoutMs: 12000 },
+    { model: "gemini-3.1-flash-lite", useLowThinking: false, baseWaitMs: 1200, timeoutMs: 12000 },
+    { model: "gemini-4-hydrogen", useLowThinking: true, baseWaitMs: 2500, timeoutMs: 12000 },
+    { model: "gemini-3.1-flash-lite", useLowThinking: false, baseWaitMs: 4000, timeoutMs: 12000 },
   ];
 
   let lastError: unknown = null;
 
   for (const attempt of attempts) {
-    if (attempt.waitMs > 0) {
-      await delay(attempt.waitMs);
+    if (attempt.baseWaitMs > 0) {
+      const jitter = Math.floor(Math.random() * 400);
+      await delay(attempt.baseWaitMs + jitter);
     }
     try {
       const response = await withTimeout(
@@ -242,7 +254,7 @@ export async function runDocExtractQuery(
     typeof payload?.fileBase64 === "string" ? payload.fileBase64.trim() : "";
   const documentText =
     typeof payload?.documentText === "string"
-      ? payload.documentText.trim().slice(0, 120000)
+      ? compactLargeDocumentText(payload.documentText)
       : "";
 
   if (!fileBase64 && !documentText) {

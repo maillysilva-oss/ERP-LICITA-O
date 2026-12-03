@@ -102,20 +102,67 @@ export async function runEditalAiQuery(
       },
     });
 
-    const response = await ai.models.generateContent({
-      model: "gemini-4-hydrogen",
-      contents,
-      config: {
-        systemInstruction: EDITAL_SYSTEM_INSTRUCTION,
-        thinkingConfig: {
-          thinkingLevel: deepAnalysis
-            ? ("XHIGH" as ThinkingLevel)
-            : ThinkingLevel.HIGH,
-        },
-      },
-    });
+    const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const isTransient = (msg: string) => {
+      const l = msg.toLowerCase();
+      return (
+        l.includes("503") ||
+        l.includes("unavailable") ||
+        l.includes("high demand") ||
+        l.includes("overloaded") ||
+        l.includes("internal") ||
+        l.includes("timeout") ||
+        l.includes("econnreset")
+      );
+    };
 
-    const answer = response.text?.trim();
+    const attempts: Array<{ model: string; waitMs: number }> = [
+      { model: "gemini-4-hydrogen", waitMs: 0 },
+      { model: "gemini-3.1-flash-lite", waitMs: 1200 },
+      { model: "gemini-4-hydrogen", waitMs: 2500 },
+    ];
+
+    let answer = "";
+    let lastErr: unknown = null;
+
+    for (const attempt of attempts) {
+      if (attempt.waitMs > 0) {
+        await delay(attempt.waitMs + Math.floor(Math.random() * 350));
+      }
+      try {
+        const response = await ai.models.generateContent({
+          model: attempt.model,
+          contents,
+          config: {
+            systemInstruction: EDITAL_SYSTEM_INSTRUCTION,
+            ...(attempt.model === "gemini-4-hydrogen"
+              ? {
+                  thinkingConfig: {
+                    thinkingLevel: deepAnalysis
+                      ? ("XHIGH" as ThinkingLevel)
+                      : ThinkingLevel.HIGH,
+                  },
+                }
+              : {}),
+          },
+        });
+        const txt = response.text?.trim() || "";
+        if (txt) {
+          answer = txt;
+          break;
+        }
+        lastErr = new Error("Resposta vazia do modelo.");
+      } catch (err) {
+        lastErr = err;
+        const m = err instanceof Error ? err.message : String(err);
+        if (!isTransient(m)) throw err;
+      }
+    }
+
+    if (!answer && lastErr) {
+      throw lastErr;
+    }
+
     if (!answer) {
       return {
         status: 502,
@@ -161,6 +208,22 @@ export async function runEditalAiQuery(
           available: true,
           error:
             "Limite de requisições da API Gemini atingido no momento. Aguarde alguns instantes e tente novamente.",
+        },
+      };
+    }
+
+    if (
+      lower.includes("503") ||
+      lower.includes("unavailable") ||
+      lower.includes("high demand") ||
+      lower.includes("overloaded")
+    ) {
+      return {
+        status: 503,
+        body: {
+          available: true,
+          error:
+            "O serviço de IA está com pico temporário de demanda (503). Aguarde alguns segundos e tente novamente.",
         },
       };
     }

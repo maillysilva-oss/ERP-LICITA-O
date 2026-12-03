@@ -38,11 +38,16 @@ import {
   readFilesAsAttachments,
 } from '../utils';
 import {
+  DocExtractApiError,
   extractAtaFromDocument,
+  extractAtaLocally,
   extractEmpenhoFromDocument,
+  extractEmpenhoLocally,
+  ExtractedAtaPayload,
   ExtractedEmpenhoPayload,
   findBestMatchingAta,
   matchEmpenhoItemsToAta,
+  PreparedDocumentInput,
 } from '../services/docExtractClient';
 
 export interface KanbanFormExtras {
@@ -183,10 +188,16 @@ export function EntityFormModal({
   });
 
   const [isExtractingDoc, setIsExtractingDoc] = useState<boolean>(false);
+  const [extractProgress, setExtractProgress] = useState<string>('');
   const [extractFeedback, setExtractFeedback] = useState<{
     type: 'success' | 'warning' | 'error';
     text: string;
     unmatched?: string[];
+  } | null>(null);
+  const [failedDocContext, setFailedDocContext] = useState<{
+    mode: 'ata' | 'empenho';
+    file: File;
+    preparedInput?: PreparedDocumentInput;
   } | null>(null);
   const [lastExtractedEmpenho, setLastExtractedEmpenho] =
     useState<ExtractedEmpenhoPayload | null>(null);
@@ -208,62 +219,88 @@ export function EntityFormModal({
     modalType === 'empenho' ||
     modalType === 'anexo';
 
-  const runAtaPdfExtraction = async (file: File) => {
-    setIsExtractingDoc(true);
-    setExtractFeedback(null);
-    try {
-      const extracted = await extractAtaFromDocument(file);
-      if (extracted.empresa) {
-        setSelectedEmpresa(extracted.empresa);
-      }
-      if (extracted.numero) setAtaNumero(extracted.numero);
-      if (extracted.adesao) setAtaAdesao(extracted.adesao);
-      if (extracted.orgao) setAtaOrgao(extracted.orgao);
-      const nextUf =
-        extracted.uf ||
-        (extracted.orgao ? inferUFFromText(extracted.orgao) : '');
-      if (nextUf) {
-        setAtaUf(nextUf);
-        setAtaUfManual(true);
-      }
-      if (extracted.objeto) setAtaObjeto(extracted.objeto);
-      if (extracted.vigenca) setAtaVigenca(extracted.vigenca);
+  const applyExtractedAta = (
+    extracted: ExtractedAtaPayload,
+    fileName: string,
+    isLocalFallback = false
+  ) => {
+    if (extracted.empresa) {
+      setSelectedEmpresa(extracted.empresa);
+    }
+    if (extracted.numero) setAtaNumero(extracted.numero);
+    if (extracted.adesao) setAtaAdesao(extracted.adesao);
+    if (extracted.orgao) setAtaOrgao(extracted.orgao);
+    const nextUf =
+      extracted.uf ||
+      (extracted.orgao ? inferUFFromText(extracted.orgao) : '');
+    if (nextUf) {
+      setAtaUf(nextUf);
+      setAtaUfManual(true);
+    }
+    if (extracted.objeto) setAtaObjeto(extracted.objeto);
+    if (extracted.vigenca) setAtaVigenca(extracted.vigenca);
 
-      const baseId = Date.now();
-      const mappedItens: AtaItem[] = extracted.itens.map((it, idx) => ({
-        id: baseId + idx + 1,
-        descricao: it.descricao,
-        unidade: it.unidade || 'UNIDADE',
-        quantidade: Number(it.quantidade || 0),
-        valorUnitario: Number(it.valorUnitario || 0),
-      }));
+    const baseId = Date.now();
+    const mappedItens: AtaItem[] = extracted.itens.map((it, idx) => ({
+      id: baseId + idx + 1,
+      descricao: it.descricao,
+      unidade: it.unidade || 'UNIDADE',
+      quantidade: Number(it.quantidade || 0),
+      valorUnitario: Number(it.valorUnitario || 0),
+    }));
 
-      if (mappedItens.length > 0) {
-        setAtaItens(mappedItens);
-        setAtaValorManual(false);
-        const sum = mappedItens.reduce(
-          (acc, i) => acc + i.quantidade * i.valorUnitario,
-          0
-        );
-        setAtaValorTotal(
-          sum > 0
-            ? sum.toFixed(2)
-            : extracted.valorTotal > 0
-              ? extracted.valorTotal.toFixed(2)
-              : ''
-        );
-      } else if (extracted.valorTotal > 0) {
-        setAtaValorTotal(extracted.valorTotal.toFixed(2));
-      }
+    if (mappedItens.length > 0) {
+      setAtaItens(mappedItens);
+      setAtaValorManual(false);
+      const sum = mappedItens.reduce(
+        (acc, i) => acc + i.quantidade * i.valorUnitario,
+        0
+      );
+      setAtaValorTotal(
+        sum > 0
+          ? sum.toFixed(2)
+          : extracted.valorTotal > 0
+            ? extracted.valorTotal.toFixed(2)
+            : ''
+      );
+    } else if (extracted.valorTotal > 0) {
+      setAtaValorTotal(extracted.valorTotal.toFixed(2));
+    }
 
+    if (isLocalFallback) {
       setExtractFeedback({
-        type: mappedItens.length > 0 ? 'success' : 'warning',
+        type: 'warning',
         text:
           mappedItens.length > 0
-            ? `Documento "${file.name}" lido com sucesso: ${mappedItens.length} item(ns) extraído(s) da planilha. Confira os dados antes de salvar.`
-            : `Dados gerais de "${file.name}" preenchidos, mas nenhuma linha de tabela foi encontrada automaticamente. Adicione os itens manualmente se necessário.`,
+            ? `Leitura local aplicada (sem IA) para "${fileName}": ${mappedItens.length} item(ns) identificado(s). Confira os campos e valores antes de salvar.`
+            : `Leitura local aplicada (sem IA) para "${fileName}". Adicione ou revise os itens da ata manualmente antes de salvar.`,
       });
+      return;
+    }
+
+    setExtractFeedback({
+      type: mappedItens.length > 0 ? 'success' : 'warning',
+      text:
+        mappedItens.length > 0
+          ? `Documento "${fileName}" lido com sucesso: ${mappedItens.length} item(ns) extraído(s) da planilha. Confira os dados antes de salvar.`
+          : `Dados gerais de "${fileName}" preenchidos, mas nenhuma linha de tabela foi encontrada automaticamente. Adicione os itens manualmente se necessário.`,
+    });
+  };
+
+  const runAtaPdfExtraction = async (file: File) => {
+    setIsExtractingDoc(true);
+    setExtractProgress('Lendo documento e identificando planilha, lotes ou itens...');
+    setExtractFeedback(null);
+    setFailedDocContext(null);
+    try {
+      const extracted = await extractAtaFromDocument(file, (msg) =>
+        setExtractProgress(msg)
+      );
+      applyExtractedAta(extracted, file.name, false);
     } catch (error) {
+      const preparedInput =
+        error instanceof DocExtractApiError ? error.preparedInput : undefined;
+      setFailedDocContext({ mode: 'ata', file, preparedInput });
       setExtractFeedback({
         type: 'error',
         text:
@@ -273,6 +310,7 @@ export function EntityFormModal({
       });
     } finally {
       setIsExtractingDoc(false);
+      setExtractProgress('');
     }
   };
 
@@ -312,69 +350,87 @@ export function EntityFormModal({
     };
   };
 
+  const applyExtractedEmpenho = (
+    extracted: ExtractedEmpenhoPayload,
+    fileName: string,
+    isLocalFallback = false
+  ) => {
+    setLastExtractedEmpenho(extracted);
+
+    if (extracted.empresa) setSelectedEmpresa(extracted.empresa);
+    if (extracted.tipo) setEmpenhoTipo(extracted.tipo);
+    if (extracted.numero) setEmpenhoNumero(extracted.numero);
+    if (extracted.orgao) setOrgaoValue(extracted.orgao);
+    if (extracted.dataVenda) setEmpenhoDataVenda(extracted.dataVenda);
+    if (extracted.prazo) setEmpenhoPrazo(extracted.prazo);
+
+    let targetAta = selectedAtaId
+      ? state.atas.find((a) => String(a.id) === String(selectedAtaId)) || null
+      : null;
+
+    if (!targetAta) {
+      targetAta = findBestMatchingAta(extracted, state.atas);
+      if (targetAta) {
+        setSelectedAtaId(String(targetAta.id));
+        if (!extracted.orgao) setOrgaoValue(targetAta.orgao);
+        if (!extracted.empresa && targetAta.empresa) {
+          setSelectedEmpresa(targetAta.empresa);
+        }
+      }
+    }
+
+    const { matchedCount, unmatchedNames } = applyEmpenhoMatchToAta(
+      extracted,
+      targetAta
+    );
+
+    const prefix = isLocalFallback ? 'Leitura local (sem IA): ' : '';
+
+    if (!targetAta) {
+      setExtractFeedback({
+        type: 'warning',
+        text: `${prefix}Empenho "${extracted.numero || fileName}" lido (${extracted.itens.length} item(ns)), mas nenhuma Ata correspondente foi vinculada. Selecione uma Ata acima para dar baixa nos itens.`,
+        unmatched: unmatchedNames,
+      });
+    } else if (matchedCount === 0 && extracted.itens.length > 0) {
+      setExtractFeedback({
+        type: 'warning',
+        text: `${prefix}Empenho vinculado à Ata ${targetAta.numero}, porém os itens do documento não corresponderam automaticamente aos itens desta Ata.`,
+        unmatched: unmatchedNames,
+      });
+    } else if (unmatchedNames.length > 0) {
+      setExtractFeedback({
+        type: 'warning',
+        text: `${prefix}Baixa aplicada em ${matchedCount} item(ns) da Ata ${targetAta.numero}. ${unmatchedNames.length} item(ns) ficaram sem vínculo:`,
+        unmatched: unmatchedNames,
+      });
+    } else {
+      setExtractFeedback({
+        type: isLocalFallback ? 'warning' : 'success',
+        text: isLocalFallback
+          ? `Leitura local (sem IA) aplicada para "${fileName}": ${matchedCount} item(ns) marcado(s) na Ata ${targetAta.numero}. Confira antes de salvar.`
+          : `PDF "${fileName}" processado: ${matchedCount} item(ns) identificado(s) e marcado(s) para baixa automática na Ata ${targetAta.numero}!`,
+      });
+    }
+  };
+
   const runEmpenhoPdfExtraction = async (file: File) => {
     setIsExtractingDoc(true);
+    setExtractProgress('Identificando itens, quantidades e cruzando com a Ata...');
     setExtractFeedback(null);
+    setFailedDocContext(null);
     try {
       const extracted = await extractEmpenhoFromDocument(
         file,
         state.atas,
-        selectedAtaId
+        selectedAtaId,
+        (msg) => setExtractProgress(msg)
       );
-      setLastExtractedEmpenho(extracted);
-
-      if (extracted.empresa) setSelectedEmpresa(extracted.empresa);
-      if (extracted.tipo) setEmpenhoTipo(extracted.tipo);
-      if (extracted.numero) setEmpenhoNumero(extracted.numero);
-      if (extracted.orgao) setOrgaoValue(extracted.orgao);
-      if (extracted.dataVenda) setEmpenhoDataVenda(extracted.dataVenda);
-      if (extracted.prazo) setEmpenhoPrazo(extracted.prazo);
-
-      let targetAta = selectedAtaId
-        ? state.atas.find((a) => String(a.id) === String(selectedAtaId)) || null
-        : null;
-
-      if (!targetAta) {
-        targetAta = findBestMatchingAta(extracted, state.atas);
-        if (targetAta) {
-          setSelectedAtaId(String(targetAta.id));
-          if (!extracted.orgao) setOrgaoValue(targetAta.orgao);
-          if (!extracted.empresa && targetAta.empresa) {
-            setSelectedEmpresa(targetAta.empresa);
-          }
-        }
-      }
-
-      const { matchedCount, unmatchedNames } = applyEmpenhoMatchToAta(
-        extracted,
-        targetAta
-      );
-
-      if (!targetAta) {
-        setExtractFeedback({
-          type: 'warning',
-          text: `Empenho "${extracted.numero || file.name}" lido (${extracted.itens.length} item(ns)), mas nenhuma Ata correspondente foi vinculada. Selecione uma Ata acima para dar baixa automática nos itens.`,
-          unmatched: unmatchedNames,
-        });
-      } else if (matchedCount === 0 && extracted.itens.length > 0) {
-        setExtractFeedback({
-          type: 'warning',
-          text: `Empenho lido e vinculado à Ata ${targetAta.numero}, porém os itens do PDF não corresponderam automaticamente aos itens cadastrados nesta Ata.`,
-          unmatched: unmatchedNames,
-        });
-      } else if (unmatchedNames.length > 0) {
-        setExtractFeedback({
-          type: 'warning',
-          text: `Baixa automática aplicada em ${matchedCount} item(ns) da Ata ${targetAta.numero}. ${unmatchedNames.length} item(ns) do PDF ficaram sem vínculo:`,
-          unmatched: unmatchedNames,
-        });
-      } else {
-        setExtractFeedback({
-          type: 'success',
-          text: `PDF "${file.name}" processado: ${matchedCount} item(ns) identificado(s) e marcado(s) para baixa automática na Ata ${targetAta.numero}!`,
-        });
-      }
+      applyExtractedEmpenho(extracted, file.name, false);
     } catch (error) {
+      const preparedInput =
+        error instanceof DocExtractApiError ? error.preparedInput : undefined;
+      setFailedDocContext({ mode: 'empenho', file, preparedInput });
       setExtractFeedback({
         type: 'error',
         text:
@@ -384,7 +440,24 @@ export function EntityFormModal({
       });
     } finally {
       setIsExtractingDoc(false);
+      setExtractProgress('');
     }
+  };
+
+  const handleRunLocalFallback = () => {
+    if (!failedDocContext?.preparedInput?.documentText) return;
+    if (failedDocContext.mode === 'ata') {
+      const localAta = extractAtaLocally(failedDocContext.preparedInput);
+      applyExtractedAta(localAta, failedDocContext.file.name, true);
+    } else {
+      const localEmpenho = extractEmpenhoLocally(
+        failedDocContext.preparedInput,
+        state.atas,
+        selectedAtaId
+      );
+      applyExtractedEmpenho(localEmpenho, failedDocContext.file.name, true);
+    }
+    setFailedDocContext(null);
   };
 
   const attachIncomingFiles = async (
@@ -1139,7 +1212,8 @@ export function EntityFormModal({
                       </p>
                       <p className="text-[11px] text-zinc-400">
                         {isExtractingDoc
-                          ? 'Lendo documento e identificando planilha, lotes ou itens...'
+                          ? extractProgress ||
+                            'Lendo documento e identificando planilha, lotes ou itens...'
                           : 'Anexe ou arraste o PDF para importar órgão, vigência e os itens (por planilha, lote ou item).'}
                       </p>
                     </div>
@@ -1163,7 +1237,7 @@ export function EntityFormModal({
 
                 {extractFeedback && (
                   <div
-                    className={`px-3 py-2 rounded-md border text-[11px] leading-relaxed ${
+                    className={`px-3 py-2 rounded-md border text-[11px] leading-relaxed space-y-2 ${
                       extractFeedback.type === 'success'
                         ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
                         : extractFeedback.type === 'warning'
@@ -1171,7 +1245,31 @@ export function EntityFormModal({
                           : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
                     }`}
                   >
-                    {extractFeedback.text}
+                    <p>{extractFeedback.text}</p>
+                    {extractFeedback.type === 'error' &&
+                      failedDocContext?.mode === 'ata' && (
+                        <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                          <button
+                            type="button"
+                            disabled={isExtractingDoc}
+                            onClick={() =>
+                              void runAtaPdfExtraction(failedDocContext.file)
+                            }
+                            className="px-2.5 py-1 rounded bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-[11px] font-semibold text-rose-100 cursor-pointer"
+                          >
+                            Tentar novamente com IA
+                          </button>
+                          {failedDocContext.preparedInput?.documentText && (
+                            <button
+                              type="button"
+                              onClick={handleRunLocalFallback}
+                              className="px-2.5 py-1 rounded bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-[11px] font-semibold text-amber-200 cursor-pointer"
+                            >
+                              Extrair sem IA (leitura local)
+                            </button>
+                          )}
+                        </div>
+                      )}
                   </div>
                 )}
               </div>
@@ -1492,7 +1590,8 @@ export function EntityFormModal({
                       </p>
                       <p className="text-[11px] text-zinc-400">
                         {isExtractingDoc
-                          ? 'Identificando itens, quantidades e cruzando com a Ata...'
+                          ? extractProgress ||
+                            'Identificando itens, quantidades e cruzando com a Ata...'
                           : 'Anexe ou arraste o PDF da Nota de Empenho / OF para preencher e marcar os itens na Ata.'}
                       </p>
                     </div>
@@ -1516,7 +1615,7 @@ export function EntityFormModal({
 
                 {extractFeedback && (
                   <div
-                    className={`px-3 py-2 rounded-md border text-[11px] leading-relaxed space-y-1 ${
+                    className={`px-3 py-2 rounded-md border text-[11px] leading-relaxed space-y-2 ${
                       extractFeedback.type === 'success'
                         ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
                         : extractFeedback.type === 'warning'
@@ -1532,6 +1631,30 @@ export function EntityFormModal({
                         ))}
                       </ul>
                     )}
+                    {extractFeedback.type === 'error' &&
+                      failedDocContext?.mode === 'empenho' && (
+                        <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                          <button
+                            type="button"
+                            disabled={isExtractingDoc}
+                            onClick={() =>
+                              void runEmpenhoPdfExtraction(failedDocContext.file)
+                            }
+                            className="px-2.5 py-1 rounded bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-[11px] font-semibold text-rose-100 cursor-pointer"
+                          >
+                            Tentar novamente com IA
+                          </button>
+                          {failedDocContext.preparedInput?.documentText && (
+                            <button
+                              type="button"
+                              onClick={handleRunLocalFallback}
+                              className="px-2.5 py-1 rounded bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-[11px] font-semibold text-amber-200 cursor-pointer"
+                            >
+                              Extrair sem IA (leitura local)
+                            </button>
+                          )}
+                        </div>
+                      )}
                   </div>
                 )}
               </div>
